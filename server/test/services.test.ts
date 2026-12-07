@@ -108,6 +108,17 @@ test("months before a category existed do not count", () => {
   expect(a.categories.find((t) => t.category.name === "Pet")).toMatchObject({ months_counted: 1, avg_budget: $(80) });
 });
 
+test("a fund's months: what each added, and the three-month average", () => {
+  const { db, category, spend } = testCache();
+  const travel = category("Travel", "fund", 100, { from_month: "2026-01" });
+  spend(travel, 40, "2026-02-10");
+  spend(travel, 190, "2026-03-10");
+  const f = services.analysis(db, "2026-04", 4, "2026-04-02").funds[0]!;
+  expect(f.flows.map((x) => x.net)).toEqual([$(100), $(60), $(-90), $(100)]);
+  // the running month's average waits for it to finish: the headline is the last three complete months
+  expect([f.spent_now, f.trend_now, f.flows[2]!.trend]).toEqual([0, 2333, 2333]);
+});
+
 test("recurring: month-end dates do not drift; weekly and yearly schedules", () => {
   const rule = { every: 1, unit: "month" as const, start_date: "2026-01-31", end_date: null, last_generated: null, month_offset: 0 };
   expect(services.datesBetween(rule, null, "2026-04-30")).toEqual(["2026-01-31", "2026-02-28", "2026-03-31", "2026-04-30"]);

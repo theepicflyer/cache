@@ -49,8 +49,8 @@
 </Habitat>
 <form class="bh-card form-grid" onsubmit={submit}>
 	<CategoryForm bind:values {errors} />
-	<div class="actions actions--end">
-		<a class="bh-btn bh-btn--ghost wn-press" href="/settings">Cancel</a>
+	<div class="bh-card__tray">
 		<button class="bh-btn bh-btn--primary wn-press" type="submit" disabled={saving}>Add category</button>
+		<a class="bh-btn bh-btn--ghost wn-press" href="/settings">Cancel</a>
 	</div>
 </form>

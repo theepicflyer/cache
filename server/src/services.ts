@@ -266,8 +266,17 @@ function categoryTrend(category: Category, cells: Cell[], budget_now: number): C
 export interface FundTrend {
   category: Category;
   balances: { month: string; balance: number }[];
+  /**
+   * Each month's flows: the set top-up, the varying spend (net of money back), what the month added
+   * (`net`, top-up less spend) and the average of `net` over that month and the two before (`trend`).
+   */
+  flows: { month: string; topup: number; spent: number; net: number; trend: number }[];
   topup_now: number;
+  /** Spent from the fund in the span's last month (the running month, unless an earlier span is shown). */
+  spent_now: number;
   avg_spent: number;
+  /** The three-month average of what the fund gained or lost, over the span's last three complete months. */
+  trend_now: number;
   balance_now: number;
   /** Spending more on average than the top-up puts in. */
   draining: boolean;
@@ -329,11 +338,17 @@ export function analysis(db: Db, endMonth: string, months: number, today: string
     const balances = span.map((month) => ({ month, balance: book.fundBalance(category, month) }));
     const topup_now = book.amount(category.id, current);
     const avg_spent = average(finished.map((m) => book.spent(category.id, m)));
+    const net = (m: string) => book.amount(category.id, m) - book.spent(category.id, m);
+    const trend = (m: string) => average([-2, -1, 0].map((k) => net(addMonths(m, k))));
+    const flows = span.map((month) => ({ month, topup: book.amount(category.id, month), spent: book.spent(category.id, month), net: net(month), trend: trend(month) }));
     funds.push({
       category,
       balances,
+      flows,
       topup_now,
+      spent_now: book.spent(category.id, span.at(-1)!),
       avg_spent,
+      trend_now: trend(span.at(-1)! >= current ? addMonths(current, -1) : span.at(-1)!),
       balance_now: balances.at(-1)?.balance ?? category.opening_balance,
       draining: avg_spent > topup_now,
     });

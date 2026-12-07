@@ -93,7 +93,7 @@
   .bh-habitat--page .bh-habitat__content { max-width: calc(100% - 110px); padding-right: 0; }
 }
 
-/* Home's header: a short band with just the month and its arrows. */
+/* Home's and History's header: a short band with one line in it (the month and its arrows, or the search). */
 .bh-habitat--slim { min-height: 136px; }
 @media (max-width: 480px) {
   .bh-habitat--slim { min-height: 120px; }
@@ -102,6 +102,8 @@
   .bh-habitat--slim .bh-habitat__content { max-width: none; padding-right: 104px; }
 }
 .bh-habitat--slim .bh-habitat__content { padding: 20px var(--space-4) 56px; }
+/* History's header: the search, in the same band. */
+.head-search .input { min-height: 44px; box-shadow: 0 2px 0 var(--outline); border-color: var(--outline); }
 .month-head { display: flex; align-items: center; gap: var(--space-2); }
 .month-head__title { margin: 0; font: 600 22px/28px var(--font-display); color: var(--ink); white-space: nowrap; }
 .month-head__arrow { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 50%; background: var(--surface); box-shadow: 0 0 0 var(--border-sticker) var(--outline), 0 2px 0 var(--outline); color: var(--ink); }
@@ -137,8 +139,8 @@
  * Watch-style progress: a full circle is the goal, filled clockwise from the top. Budgets are mint and
  * lap round again in tomato past their budget; funds are sky and fill toward their target. */
 .ring { position: relative; display: inline-grid; place-items: center; width: var(--ring); height: var(--ring); flex: none; }
-.ring svg { display: block; rotate: -90deg; overflow: visible; }
-.ring circle { fill: none; stroke-linecap: round; }
+.ring > svg { display: block; rotate: -90deg; overflow: visible; }
+.ring > svg > circle { fill: none; stroke-linecap: round; }
 .ring__fill, .ring__over { stroke-dasharray: var(--p) 100; }
 .ring--budget .ring__track { stroke: var(--mint-soft); }
 .ring--budget .ring__fill { stroke: var(--mint); }
@@ -160,13 +162,18 @@
 
 /* Home's funds: one line each, the balance at a glance and a ring when there's a target. */
 .funds { display: grid; }
+/* Trends: a card per fund. */
+.fund-card__name { display: flex; align-items: center; gap: var(--space-3); min-width: 0; color: inherit; text-decoration: none; }
+.fund-card__name .bh-card__title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fund-card__balance { flex: none; font: 600 24px/30px var(--font-display); font-variant-numeric: tabular-nums; color: var(--ink); white-space: nowrap; }
+.fund-card__balance.over-text { color: var(--tomato-text); }
+.fund-card__tags { margin-bottom: var(--space-3); }
 .fund-row { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) 0; color: inherit; text-decoration: none; }
 .fund-row + .fund-row { border-top: var(--border-hair) solid var(--line); }
 .fund-row:hover { background: var(--surface-sunk); }
 .fund-row__disc { display: grid; place-items: center; width: 48px; height: 48px; flex: none; border-radius: 50%; background: var(--sky-soft); color: var(--ink); }
-.fund-row__text { display: grid; flex: 1; min-width: 0; }
+.fund-row__text { display: grid; flex: 1; justify-items: start; gap: var(--space-1); min-width: 0; }
 .fund-row__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 16px/22px var(--font-sans); color: var(--ink); }
-.fund-row__sub { font: 400 13px/18px var(--font-sans); font-variant-numeric: tabular-nums; color: var(--ink-muted); }
 .fund-row__balance { flex: none; font: 600 22px/28px var(--font-display); font-variant-numeric: tabular-nums; color: var(--ink); white-space: nowrap; }
 .fund-row__balance.over-text { color: var(--tomato-text); }
 
@@ -181,10 +188,13 @@
 @container (max-width: 473px) { .kpis > .kpi:last-child:nth-child(odd) { grid-column: 1 / -1; } }
 
 /* ---------- spend list ---------- */
-/* History: one card for the whole list, each day a band with its net on the right, then its rows. */
-.ledger { padding: 0 var(--space-4); background: var(--surface); border-radius: var(--radius-lg); box-shadow: var(--shadow-lift); overflow: hidden; }
-.day { display: flex; align-items: center; gap: var(--space-2); margin: 0 calc(-1 * var(--space-4)); padding: 8px var(--space-4); background: var(--surface-tray); border-bottom: var(--border-hair) solid var(--line); font: 600 15px/20px var(--font-display); color: var(--ink); }
-.day-group + .day-group > .day { border-top: var(--border-hair) solid var(--line); }
+/* History: a card a week, each day in it a band with its net on the right, then its rows. */
+.weeks { display: grid; gap: var(--space-4); }
+.week { padding: 0 var(--space-4); overflow: hidden; }
+.week > .bh-card__head { margin: 0; padding: var(--space-3) 0; }
+.week > .bh-card__foot { margin: 0; padding: var(--space-3) 0 var(--space-4); }
+.results { padding: var(--space-3) var(--space-4); }
+.day { display: flex; align-items: center; gap: var(--space-2); margin: 0 calc(-1 * var(--space-4)); padding: 8px var(--space-4); background: var(--surface-tray); border-block: var(--border-hair) solid var(--line); font: 600 15px/20px var(--font-display); color: var(--ink); }
 .day .bh-icon { flex: none; color: var(--ink-muted); }
 .day__total { margin-left: auto; font: 600 14px/20px var(--font-sans); color: var(--ink-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .day__total.in-text { color: var(--mint-text); }
@@ -267,8 +277,6 @@
 .form-grid { display: grid; gap: var(--space-4); }
 @media (min-width: 640px) { .form-grid--2 { grid-template-columns: 1fr 1fr; } .form-grid--2 > .span-2 { grid-column: 1 / -1; } }
 /* The category form's kinds, a few words under each option of the switch. */
-.kind-help { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 0 4px; text-align: center; font-size: 13px; line-height: 17px; color: var(--ink-muted); }
-.kind-help .is-on { color: var(--ink); }
 .form-grid > .disclosure--ruled { margin-top: 0; }
 .disclosure__body { padding-bottom: var(--space-2); }
 .check { display: flex; align-items: center; gap: var(--space-2); font-size: 15px; cursor: pointer; }
@@ -295,6 +303,10 @@
 /* Settings rows */
 .setting { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) 0; color: inherit; text-decoration: none; }
 .setting + .setting { border-top: var(--border-hair) solid var(--line); }
+.card-after { margin-top: var(--space-4); }
+button.setting { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.setting > .bh-icon:first-child { flex: none; color: var(--ink-muted); }
+.setting--danger .setting__title, .setting--danger > .bh-icon:first-child { color: var(--tomato-text); }
 a.setting:hover .setting__title { text-decoration: underline; }
 .setting__title { font-weight: 600; }
 .setting__value { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }

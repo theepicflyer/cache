@@ -16,11 +16,10 @@
 	/** Fields the form shows its own message under; any other message goes above the form. */
 	export const FIELDS = ['name', 'icon', 'amount', 'opening_balance', 'target'];
 
-	/** Each kind in a few words, under its option of the switch. */
-	const KINDS: { kind: Kind; name: string; help: string }[] = [
-		{ kind: 'budget', name: 'Budget', help: 'Spend up to a set amount each month' },
-		{ kind: 'fund', name: 'Sinking fund', help: 'Save a set amount, spend it later' },
-		{ kind: 'income', name: 'Income', help: 'Money coming in, such as pay' }
+	const KINDS: { kind: Kind; name: string }[] = [
+		{ kind: 'budget', name: 'Budget' },
+		{ kind: 'fund', name: 'Fund' },
+		{ kind: 'income', name: 'Income' }
 	];
 </script>
 
@@ -48,11 +47,8 @@
 		<span class="field__label" id="kind-label">Kind</span>
 		<div class="bh-seg" role="radiogroup" aria-labelledby="kind-label">
 			{#each KINDS as k (k.kind)}
-				<label><input type="radio" name="kind" value={k.kind} bind:group={values.kind} aria-describedby="kind-help-{k.kind}" /><span class="bh-seg__opt">{k.name}</span></label>
+				<label><input type="radio" name="kind" value={k.kind} bind:group={values.kind} /><span class="bh-seg__opt">{k.name}</span></label>
 			{/each}
-		</div>
-		<div class="kind-help">
-			{#each KINDS as k (k.kind)}<span id="kind-help-{k.kind}" class:is-on={values.kind === k.kind}>{k.help}</span>{/each}
 		</div>
 	</div>
 {/snippet}
@@ -81,13 +77,11 @@
 			<div class="field" class:has-error={errors.opening_balance}>
 				<label for="id_opening_balance">Opening balance</label>
 				<span class="input input--affix">$<input id="id_opening_balance" name="opening_balance" inputmode="decimal" bind:value={values.opening_balance} /></span>
-				<span class="field__hint">What the fund held before its first top-up.</span>
 				{#if errors.opening_balance}<span class="field__error">{errors.opening_balance}</span>{/if}
 			</div>
 			<div class="field" class:has-error={errors.target}>
 				<label for="id_target">Target</label>
 				<span class="input input--affix">$<input id="id_target" name="target" inputmode="decimal" bind:value={values.target} placeholder="Optional" /></span>
-				<span class="field__hint">What it's saving up to.</span>
 				{#if errors.target}<span class="field__error">{errors.target}</span>{/if}
 			</div>
 		{/if}

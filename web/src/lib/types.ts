@@ -147,8 +147,11 @@ export interface CategoryTrend {
 export interface FundTrend {
 	category: Category;
 	balances: { month: string; balance: number }[];
+	flows: { month: string; topup: number; spent: number; net: number; trend: number }[];
 	topup_now: number;
+	spent_now: number;
 	avg_spent: number;
+	trend_now: number;
 	balance_now: number;
 	draining: boolean;
 }

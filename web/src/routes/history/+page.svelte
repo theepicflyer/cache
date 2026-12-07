@@ -7,7 +7,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import Skeleton from '#lib/components/Skeleton.svelte';
 	import TransactionRow from '#lib/components/TransactionRow.svelte';
-	import { day, money, month } from '#lib/format.ts';
+	import { addDays, day, money, month, weekRange, weekStart } from '#lib/format.ts';
 	import { toasts } from '#lib/state.svelte.ts';
 	import type { History } from '#lib/types.ts';
 	import { untrack } from 'svelte';
@@ -49,6 +49,28 @@
 		}
 		return out;
 	});
+
+	/** The days in weeks, Monday to Sunday, newest first: each week is a card. */
+	const weeks = $derived.by(() => {
+		const out: { start: string; days: typeof days }[] = [];
+		for (const d of days) {
+			const start = weekStart(d.date);
+			const last = out.at(-1);
+			if (last?.start === start) last.days.push(d);
+			else out.push({ start, days: [d] });
+		}
+		return out;
+	});
+	const thisWeek = $derived(data ? weekStart(data.today) : '');
+	const weekName = (start: string) => (start === thisWeek ? 'This week' : start === addDays(thisWeek, -7) ? 'Last week' : null);
+
+	/** What a set of rows took out and brought in. */
+	function flows(rows: History['days'][number]['rows']) {
+		let out = 0;
+		let inn = 0;
+		for (const t of rows) t.type === 'income' ? (inn += t.amount) : (out += t.amount);
+		return { out, in: inn };
+	}
 
 	/** A day's net: income in, expenses out. */
 	const dayTotal = (rows: History['days'][number]['rows']) => rows.reduce((sum, t) => sum + (t.type === 'income' ? t.amount : -t.amount), 0);
@@ -112,26 +134,19 @@
 {#if !data}
 	<Skeleton cards={[150, 300, 300]} />
 {:else}
-	<Habitat class="bh-habitat--page" bounce kind="burrow" mood={data.filtered && !data.count ? 'worried' : 'happy'}>
-		<h1 class="page-title">History</h1>
-		{#if data.filtered}
-			<div class="bh-facts">
-				<span class="bh-tag">{data.count} found</span>
-				{#if data.spent}<span class="bh-tag">{money(data.spent)} out</span>{/if}
-				{#if data.received}<span class="bh-tag bh-tag--in">{money(data.received)} in</span>{/if}
-			</div>
-		{:else}
-			<p class="bh-habitat__sub">{data.count} in all</p>
-		{/if}
+	<!-- the header is the search: the band holds the one thing History is for, at Home's height -->
+	<Habitat class="bh-habitat--page bh-habitat--slim" bounce kind="burrow" mood={data.filtered && !data.count ? 'worried' : 'happy'}>
+		<h1 class="sr-only">History</h1>
+		<form class="head-search" role="search" onsubmit={(e) => e.preventDefault()}>
+			<label class="input input--affix">
+				<Icon name="search" size={20} />
+				<span class="sr-only">Search</span>
+				<input type="search" name="q" bind:value={q} oninput={onSearch} placeholder="Search history" enterkeyhint="search" />
+			</label>
+		</form>
 	</Habitat>
 
-	<form class="filters" role="search" onsubmit={(e) => e.preventDefault()}>
-		<label class="input input--affix">
-			<Icon name="search" size={20} />
-			<span class="sr-only">Search</span>
-			<input type="search" name="q" bind:value={q} oninput={onSearch} placeholder="Search titles and notes" enterkeyhint="search" />
-		</label>
-		<!-- each chip names its filter, or shows its value once set; the native select inside it does the picking -->
+	<div class="filters" role="group" aria-label="Filters">
 		<div class="filters__chips">
 			<label class="filter" class:is-set={filters.type}>
 				<span class="filter__text" aria-hidden="true">{filters.type === 'income' ? 'Income' : filters.type === 'expense' ? 'Expenses' : 'Type'}</span>
@@ -159,20 +174,44 @@
 				</select>
 			</label>
 		</div>
-	</form>
+	</div>
 
 	<div id="results">
 		{#if days.length}
 			{#key shownFilters}
-				<div class="ledger" in:fade={{ duration: 220 }}>
-					{#each days as d (d.date)}
-						{@const total = dayTotal(d.rows)}
-						<section class="day-group" transition:row animate:flip>
-							<h2 class="day">
-								<Icon name="calendar" size={16} />{d.date === data.today ? 'Today' : day(d.date)}
-								<span class="day__total" class:in-text={total > 0}>{total > 0 ? `+${money(total)}` : money(total)}</span>
-							</h2>
-							{#each d.rows as txn (txn.id)}<div class="txn" transition:row animate:flip><TransactionRow {txn} /></div>{/each}
+				<div class="weeks" in:fade={{ duration: 220 }}>
+					{#if data.filtered}
+						<div class="bh-card results bh-tags">
+							<span class="bh-tag">{data.count} found</span>
+							{#if data.spent}<span class="bh-tag">{money(data.spent)} out</span>{/if}
+							{#if data.received}<span class="bh-tag bh-tag--in">{money(data.received)} in</span>{/if}
+						</div>
+					{/if}
+					{#each weeks as w (w.start)}
+						{@const name = weekName(w.start)}
+						{@const week = flows(w.days.flatMap((d) => d.rows))}
+						<section class="bh-card week" transition:row animate:flip>
+							<div class="bh-card__head">
+								<h2 class="bh-card__title">{name ?? weekRange(w.start)}</h2>
+								{#if name}<span class="bh-when"><Icon name="calendar" size={14} />{weekRange(w.start)}</span>{/if}
+							</div>
+							{#each w.days as d (d.date)}
+								{@const total = dayTotal(d.rows)}
+								<div class="day-group" transition:row animate:flip>
+									<h3 class="day">
+										<Icon name="calendar" size={16} />{d.date === data.today ? 'Today' : day(d.date)}
+										<span class="day__total" class:in-text={total > 0}>{total > 0 ? `+${money(total)}` : money(total)}</span>
+									</h3>
+									{#each d.rows as txn (txn.id)}<div class="txn" transition:row animate:flip><TransactionRow {txn} /></div>{/each}
+								</div>
+							{/each}
+							<div class="bh-card__foot">
+								<span>The week</span>
+								<span class="bh-tags">
+									{#if week.out}<span class="bh-tag">{money(week.out)} out</span>{/if}
+									{#if week.in}<span class="bh-tag bh-tag--in">{money(week.in)} in</span>{/if}
+								</span>
+							</div>
 						</section>
 					{/each}
 				</div>

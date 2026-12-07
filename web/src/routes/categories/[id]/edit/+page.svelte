@@ -104,24 +104,27 @@
 	<div class="stack">
 		<form class="bh-card form-grid" onsubmit={save}>
 			<CategoryForm bind:values {errors} editing />
-			<div class="actions actions--end">
-				<a class="bh-btn bh-btn--ghost wn-press" href="/categories/{cat.id}">Cancel</a>
-				<button class="bh-btn bh-btn--primary wn-press" type="submit" disabled={saving}>Save {noun}</button>
-			</div>
 			<div class="bh-card__tray">
-				<button class="bh-btn bh-btn--ghost bh-btn--sm bh-btn--danger wn-press" type="button" onclick={remove}
-					><Icon name="trash" size={18} /> {data.recent.length ? 'Archive' : 'Delete'} {cat.name}</button
-				>
+				<button class="bh-btn bh-btn--primary wn-press" type="submit" disabled={saving}>Save {noun}</button>
+				<a class="bh-btn bh-btn--ghost wn-press" href="/categories/{cat.id}">Cancel</a>
 			</div>
 		</form>
+
+		<section class="bh-card" aria-label="Remove this {noun}">
+			<div class="list list--flat">
+				<button class="setting setting--danger wn-press" type="button" onclick={remove}>
+					<Icon name="trash" size={20} />
+					<span class="setting__text">
+						<span class="setting__title">{data.recent.length ? 'Archive' : 'Delete'} {cat.name}</span>
+					</span>
+				</button>
+			</div>
+		</section>
 
 		{#if cat.kind !== 'income' && data.amounts.length}
 			<section class="bh-card" aria-labelledby="amounts-title">
 				<div class="bh-card__head">
-					<div class="bh-card__heading">
-						<h2 class="bh-card__title section-title" id="amounts-title">Amount history</h2>
-						<p class="bh-card__sub">Each amount applies from its month on; earlier months keep theirs.</p>
-					</div>
+					<h2 class="bh-card__title section-title" id="amounts-title">Amount history</h2>
 				</div>
 				<div class="list list--flat">
 					{#each data.amounts as row (row.id)}

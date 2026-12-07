@@ -112,7 +112,7 @@
 		<h2 class="bh-card__title section-title">{rule ? 'Details' : 'What repeats'}</h2>
 		<p class="bh-card__sub">
 			{rule
-				? 'Saving changes every entry still to come. Entries already added stay as they are; edit those in History.'
+				? 'Changes apply to entries still to come.'
 				: 'It adds a transaction on each date. A first date in the past adds the entries up to today.'}
 		</p>
 	</div>
@@ -175,21 +175,36 @@
 			<textarea class="textarea" id="id_note" name="note" rows="2" bind:value={note}></textarea>
 		</div>
 	</div>
-	<div class="actions actions--end">
-		<a class="bh-btn bh-btn--ghost wn-press" href="/recurring">Cancel</a>
+	<!-- the form's own actions, in its tray; what else can be done to the rule is a card of its own below -->
+	<div class="bh-card__tray">
 		<button class="bh-btn bh-btn--primary wn-press" type="submit" disabled={busy}>{rule ? 'Save changes' : 'Add recurring'}</button>
+		<a class="bh-btn bh-btn--ghost wn-press" href="/recurring">Cancel</a>
 	</div>
-	{#if rule}
-		{@const id = rule.id}
-		<!-- the rule's other actions, in the tray along the card's bottom -->
-		<div class="bh-card__tray">
-			<button class="bh-btn bh-btn--ghost bh-btn--sm wn-press" type="button" disabled={busy} onclick={() => act(() => post(`/api/recurring/${id}/toggle`))}>
-				{#if rule.paused}<Icon name="play" size={18} /> Resume{:else}<Icon name="pause" size={18} /> Pause{/if}
-			</button>
-			<a class="bh-btn bh-btn--ghost bh-btn--sm wn-press" href="/history{query({ q: rule.title })}">Past entries</a>
-			<button class="bh-btn bh-btn--ghost bh-btn--sm bh-btn--danger wn-press" type="button" disabled={busy} onclick={() => act(() => del(`/api/recurring/${id}`))}
-				><Icon name="trash" size={18} /> Delete</button
-			>
-		</div>
-	{/if}
 </form>
+
+{#if rule}
+	{@const id = rule.id}
+	<section class="bh-card card-after" aria-label="More for this recurring">
+		<div class="list list--flat">
+			<button class="setting wn-press" type="button" disabled={busy} onclick={() => act(() => post(`/api/recurring/${id}/toggle`))}>
+				<Icon name={rule.paused ? 'play' : 'pause'} size={20} />
+				<span class="setting__text">
+					<span class="setting__title">{rule.paused ? 'Resume' : 'Pause'}</span>
+				</span>
+			</button>
+			<a class="setting wn-press" href="/history{query({ q: rule.title })}">
+				<Icon name="search" size={20} />
+				<span class="setting__text">
+					<span class="setting__title">Past entries</span>
+				</span>
+				<Icon name="chevron-right" size={20} />
+			</a>
+			<button class="setting setting--danger wn-press" type="button" disabled={busy} onclick={() => act(() => del(`/api/recurring/${id}`))}>
+				<Icon name="trash" size={20} />
+				<span class="setting__text">
+					<span class="setting__title">Delete</span>
+				</span>
+			</button>
+		</div>
+	</section>
+{/if}
