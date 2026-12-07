@@ -87,8 +87,8 @@
 		</div>
 		<!-- Save stays in reach: the tray sticks above the bottom nav while the rows scroll under it. -->
 		<div class="bh-card__tray save-bar">
-			<a class="bh-btn bh-btn--ghost wn-press" href="/settings">Cancel</a>
 			<button class="bh-btn bh-btn--primary wn-press" type="submit" disabled={saving}>Save amounts</button>
+			<a class="bh-btn bh-btn--ghost wn-press" href="/settings">Cancel</a>
 		</div>
 	</form>
 {/if}

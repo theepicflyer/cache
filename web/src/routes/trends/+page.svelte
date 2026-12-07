@@ -7,7 +7,8 @@
 	import { Habitat } from 'warren/burrow';
 	import Icon from '#lib/components/Icon.svelte';
 	import Skeleton from '#lib/components/Skeleton.svelte';
-	import Meter from '#lib/components/Meter.svelte';
+	import CategoryGlyph from '#lib/components/CategoryGlyph.svelte';
+	import Ring from '#lib/components/Ring.svelte';
 	import Money from '#lib/components/Money.svelte';
 	import { money, month } from '#lib/format.ts';
 	import { settle } from '#lib/motion.svelte.ts';
@@ -150,18 +151,21 @@
 			{/if}
 
 			<section class="bh-card" class:span-2={!a.flagged.length} aria-labelledby="avg-title">
-				<div class="bh-card__head"><h2 class="bh-card__title section-title" id="avg-title">Average month by category</h2></div>
-				<div class="meters">
+				<div class="bh-card__head">
+					<div class="bh-card__heading">
+						<h2 class="bh-card__title section-title" id="avg-title">Average month by category</h2>
+						<p class="bh-card__sub">What each spends in a month on average, against its budget.</p>
+					</div>
+				</div>
+				<div class="rings">
 					{#each a.categories as t (t.category.id)}
-						<a class="meter-link wn-press" href="/categories/{t.category.id}">
-							<Meter
-								label={t.category.name}
-								value={t.avg_spent}
-								max={t.avg_budget}
-								valueText="{money(t.avg_spent)} / {money(t.avg_budget)}"
-								tag={t.months_over ? `over ${t.months_over}×` : ''}
-								tagClass={t.consistently_over ? 'bh-tag--over' : ''}
-							/>
+						<a class="ring-cell wn-press" href="/categories/{t.category.id}">
+							<Ring value={t.avg_budget > 0 ? Math.max(0, t.avg_spent) / t.avg_budget : t.avg_spent > 0 ? 2 : 0} label="{t.category.name}: {money(t.avg_spent)} a month against {money(t.avg_budget)}"
+								><CategoryGlyph category={t.category} size={24} /></Ring
+							>
+							<span class="ring-cell__name">{t.category.name}</span>
+							<span class="ring-cell__left">{money(t.avg_spent)} a month</span>
+							{#if t.months_over}<span class="bh-tag ring-cell__tag" class:bh-tag--over={t.consistently_over}>Over in {t.months_over} of {t.months_counted}</span>{/if}
 						</a>
 					{/each}
 				</div>

@@ -186,7 +186,7 @@
 			<button class="bh-btn bh-btn--ghost bh-btn--sm wn-press" type="button" disabled={busy} onclick={() => act(() => post(`/api/recurring/${id}/toggle`))}>
 				{#if rule.paused}<Icon name="play" size={18} /> Resume{:else}<Icon name="pause" size={18} /> Pause{/if}
 			</button>
-			<a class="bh-btn bh-btn--ghost bh-btn--sm wn-press" href="/history{query({ q: rule.title })}"><Icon name="list" size={18} /> Past entries</a>
+			<a class="bh-btn bh-btn--ghost bh-btn--sm wn-press" href="/history{query({ q: rule.title })}">Past entries</a>
 			<button class="bh-btn bh-btn--ghost bh-btn--sm bh-btn--danger wn-press" type="button" disabled={busy} onclick={() => act(() => del(`/api/recurring/${id}`))}
 				><Icon name="trash" size={18} /> Delete</button
 			>

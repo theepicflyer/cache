@@ -171,6 +171,7 @@
 .ring-cell__name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 14px/20px var(--font-sans); color: var(--ink); }
 .ring-cell__left { font: 400 13px/18px var(--font-sans); font-variant-numeric: tabular-nums; color: var(--ink-muted); white-space: nowrap; }
 .ring-cell__left.is-over { color: var(--tomato-text); font-weight: 600; }
+.ring-cell__tag { margin-top: var(--space-1); }
 .glyph-letter { font-family: var(--font-display); font-weight: 600; line-height: 1; }
 
 /* Home's funds: one line each, the balance at a glance and a ring when there's a target. */
@@ -290,7 +291,7 @@
 @media (min-width: 640px) { .form-grid--2 { grid-template-columns: 1fr 1fr; } .form-grid--2 > .span-2 { grid-column: 1 / -1; } }
 /* The category form's kinds, a few words under each option of the switch. */
 .kind-help { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 0 4px; text-align: center; font-size: 13px; line-height: 17px; color: var(--ink-muted); }
-.kind-help .is-on { color: var(--ink); font-weight: 600; }
+.kind-help .is-on { color: var(--ink); }
 .form-grid > .disclosure--ruled { margin-top: 0; }
 .disclosure__body { padding-bottom: var(--space-2); }
 .check { display: flex; align-items: center; gap: var(--space-2); font-size: 15px; cursor: pointer; }
@@ -309,8 +310,9 @@
 .amount-row + .amount-row { border-top: var(--border-hair) solid var(--line); }
 .amount-row .input { min-height: 44px; text-align: right; }
 /* The amounts form's tray holds Save and sticks to the bottom of the screen, above the phone's bottom
-   nav (its 12px inset, ~66px pill and the safe area), while the rows scroll under it. */
-.save-bar { position: sticky; bottom: calc(90px + env(safe-area-inset-bottom)); z-index: 5; justify-content: flex-end; gap: var(--space-2); border-radius: 0 0 var(--radius-lg) var(--radius-lg); box-shadow: 0 -8px 16px -12px rgb(43 34 64 / .35); }
+   nav (its 12px inset, ~66px pill and the safe area), while the rows scroll under it. Save leads, so
+   Kacang peeking over the nav's right end never sits on it. */
+.save-bar { position: sticky; bottom: calc(90px + env(safe-area-inset-bottom)); z-index: 5; gap: var(--space-2); border-radius: 0 0 var(--radius-lg) var(--radius-lg); box-shadow: 0 -8px 16px -12px rgb(43 34 64 / .35); }
 @media (min-width: 1024px) { .save-bar { bottom: 0; } }
 
 /* Settings rows */
