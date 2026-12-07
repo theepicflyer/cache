@@ -139,7 +139,7 @@
 			{/if}
 		</section>
 
-		<section class="bh-card" class:span-2={cat.kind === 'fund'} aria-labelledby="spends-title">
+		<section class="bh-card span-2" aria-labelledby="spends-title">
 			<div class="bh-card__head">
 				<h2 class="bh-card__title section-title" id="spends-title">Latest</h2>
 				{#if data.recent.length}<a class="card-link" href="/history{query({ category: cat.id })}">See all</a>{/if}

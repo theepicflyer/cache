@@ -133,22 +133,6 @@
 .note--over { background: var(--tomato-soft); color: var(--ink); }
 .flash { margin-bottom: var(--space-4); }
 
-/* ---------- wreath ---------- */
-.bh-wreath-wrap { display: grid; place-items: center; padding: var(--space-2) 0; }
-.bh-ring__center .ring-big { font: 600 24px/30px var(--font-display); font-variant-numeric: tabular-nums; color: var(--ink); }
-.bh-ring__center .ring-small { max-width: 124px; font: 400 13px/18px var(--font-sans); color: var(--ink-muted); }
-.pace { display: flex; justify-content: center; margin: var(--space-2) 0 0; }
-
-/* ---------- meters ---------- */
-/* Burrow's one scale (Meter.svelte sets the widths): the fill to the target's tick at 80%, then the striped extra. */
-.bh-meter__fill, .bh-meter__extra { width: var(--w, 0%); }
-.bh-meter__cap { left: var(--w, 0%); }
-.bh-meter__label { font-size: 14px; line-height: 20px; }
-.meters { display: grid; gap: var(--space-3); }
-.meter-link { display: block; padding: var(--space-2) var(--space-3); margin: 0 calc(-1 * var(--space-3)); border-radius: var(--radius-md); color: inherit; text-decoration: none; }
-.meter-link:hover { background: var(--surface-sunk); }
-.meters__total { display: flex; justify-content: space-between; gap: var(--space-3); padding-top: var(--space-3); border-top: var(--border-hair) solid var(--line); font: 600 14px/20px var(--font-sans); }
-
 /* ---------- rings (Ring.svelte) ----------
  * Watch-style progress: a full circle is the goal, filled clockwise from the top. Budgets are mint and
  * lap round again in tomato past their budget; funds are sky and fill toward their target. */
@@ -185,13 +169,6 @@
 .fund-row__sub { font: 400 13px/18px var(--font-sans); font-variant-numeric: tabular-nums; color: var(--ink-muted); }
 .fund-row__balance { flex: none; font: 600 22px/28px var(--font-display); font-variant-numeric: tabular-nums; color: var(--ink); white-space: nowrap; }
 .fund-row__balance.over-text { color: var(--tomato-text); }
-
-/* ---------- stashes ---------- */
-.stashes { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-4); }
-.stash-link { color: inherit; text-decoration: none; border-radius: var(--radius-md); }
-.stash-link:hover { background: var(--surface-sunk); }
-.bh-stash { width: 100%; }
-.bh-stash.is-negative .bh-stash__value { color: var(--tomato-text); }
 
 /* ---------- KPIs ---------- */
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-3); }
@@ -310,9 +287,9 @@
 .amount-row + .amount-row { border-top: var(--border-hair) solid var(--line); }
 .amount-row .input { min-height: 44px; text-align: right; }
 /* The amounts form's tray holds Save and sticks to the bottom of the screen, above the phone's bottom
-   nav (its 12px inset, ~66px pill and the safe area), while the rows scroll under it. Save leads, so
+   nav (tucked just under its top edge, so no rows show between them) while the rows scroll under it. Save leads, so
    Kacang peeking over the nav's right end never sits on it. */
-.save-bar { position: sticky; bottom: calc(90px + env(safe-area-inset-bottom)); z-index: 5; gap: var(--space-2); border-radius: 0 0 var(--radius-lg) var(--radius-lg); box-shadow: 0 -8px 16px -12px rgb(43 34 64 / .35); }
+.save-bar { position: sticky; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 5; gap: var(--space-2); border-radius: 0 0 var(--radius-lg) var(--radius-lg); box-shadow: 0 -8px 16px -12px rgb(43 34 64 / .35); }
 @media (min-width: 1024px) { .save-bar { bottom: 0; } }
 
 /* Settings rows */
@@ -538,15 +515,15 @@ html.entry-open, html.entry-open body { overflow: hidden; }
 .login__world svg { display: block; width: 100%; height: auto; }
 
 /* Meaning colours win over the muted value styles they sit in. */
-.setting__value.over-text, .kpi__value.over-text, .heat__sum.over-text, .bh-stash__value.over-text { color: var(--tomato-text); }
+.setting__value.over-text, .kpi__value.over-text, .heat__sum.over-text { color: var(--tomato-text); }
 .setting__value.in-text, .kpi__value.in-text, .spend__amount.in-text { color: var(--mint-text); }
 
 /* ---------- motion ----------
  * Native-app motion. warren/web/motion.css (imported in +layout.svelte) changes screens with a view
  * transition keyed on html[data-nav] (pageTransition), holds the nav and rail still while it does
  * (data-wn-keep), and gives .wn-press its spring under the finger. Here: a screen's cards rise in one
- * after another, meters fill from empty, the wreath's leaves light up in turn, acorns drop into the
- * stashes, the nav's highlight slides, and the habitats have a little life in them. Charts grow on
+ * after another, rings fill round from the top (a lap past a budget follows), the nav's highlight
+ * slides, and the habitats have a little life in them. Charts grow on
  * their first drawing (charts.ts), headline amounts count (Money.svelte), and things added, removed or
  * swapped later use warren/web's transitions. A screen gone back to is drawn as it was left: the
  * layout marks main with .is-back and nothing on it plays its entrance. Everything that moves sits
@@ -566,22 +543,6 @@ html.entry-open, html.entry-open body { overflow: hidden; }
 /* Cards in columns start after the header; the second column after the first column's first cards. */
 .page :is(.cols, .stack) { --rise-at: 80ms; }
 .cols > .stack:nth-child(2) { --rise-at: 200ms; }
-/* Which acorn of a stash it is, for dropping in one after another. */
-.bh-stash__art svg > g:nth-of-type(2) { --a: 1; }
-.bh-stash__art svg > g:nth-of-type(3) { --a: 2; }
-.bh-stash__art svg > g:nth-of-type(4) { --a: 3; }
-.bh-stash__art svg > g:nth-of-type(5) { --a: 4; }
-.bh-stash__art svg > g:nth-of-type(6) { --a: 5; }
-.bh-stash__art svg > g:nth-of-type(7) { --a: 6; }
-.bh-stash__art svg > g:nth-of-type(8) { --a: 7; }
-.bh-stash__art svg > g:nth-of-type(9) { --a: 8; }
-.bh-stash__art svg > g:nth-of-type(10) { --a: 9; }
-.bh-stash__art svg > g:nth-of-type(11) { --a: 10; }
-.bh-stash__art svg > g:nth-of-type(12) { --a: 11; }
-.bh-stash__art svg > g:nth-of-type(13) { --a: 12; }
-.bh-stash__art svg > g:nth-of-type(14) { --a: 13; }
-.bh-stash__art svg > g:nth-of-type(15) { --a: 14; }
-
 @media (prefers-reduced-motion: no-preference) {
   /* A screen's header and cards rise in, one after another; a column's cards rather than the column. */
   .page:not(.is-back) > :not(.cols, .stack, .skeleton),
@@ -591,25 +552,6 @@ html.entry-open, html.entry-open body { overflow: hidden; }
   }
   /* The skeleton shows only if the wait is long enough to notice. */
   .skeleton { animation: c-fade .3s ease .15s backwards; }
-
-  /* Meters fill from empty. */
-  @starting-style {
-    .page:not(.is-back) .bh-meter :is(.bh-meter__fill, .bh-meter__extra) { width: 0; }
-    .page:not(.is-back) .bh-meter .bh-meter__cap { left: 0; }
-  }
-  .bh-meter__fill, .bh-meter__cap { transition-duration: .7s; }
-  /* past the target the stripes follow on once the fill reaches the tick */
-  .bh-meter__extra { transition: width .4s var(--wn-spring) .5s; }
-
-  /* The month's wreath turns in, then its leaves light up one after another round to the share spent. */
-  .page:not(.is-back) .bh-ring--wreath > svg { animation: c-bloom .8s var(--wn-spring) backwards; }
-  .bh-wleaf { transition: fill .3s ease calc(250ms + var(--i, 0) * 28ms); }
-  @starting-style {
-    .page:not(.is-back) .bh-wleaf.is-on { fill: var(--mint-soft); }
-  }
-
-  /* Acorns drop into a fund's stash, one after another. */
-  .page:not(.is-back) .bh-stash__art svg > g { animation: c-drop .55s var(--wn-spring) backwards; animation-delay: calc(300ms + var(--a, 0) * 45ms); }
 
   /* Rings fill from the top, then laps past the goal follow on. */
   .ring__fill { transition: stroke-dasharray .8s var(--wn-ease); }
@@ -642,7 +584,7 @@ html.entry-open, html.entry-open body { overflow: hidden; }
     transition: scale .32s var(--wn-spring), transform .08s ease, box-shadow .08s ease, background-color .15s ease, color .15s ease;
   }
   .bh-seg__opt, .entry__seg-opt, .entry__type { transition: background-color .2s ease, color .2s ease, box-shadow .2s ease, scale .32s var(--wn-spring); }
-  .spend, .setting, .meter-link, .stash-link, .card-link { transition: background-color .15s ease, scale .32s var(--wn-spring); }
+  .spend, .setting, .ring-cell, .fund-row, .card-link { transition: background-color .15s ease, scale .32s var(--wn-spring); }
 
   /* The add/edit flow: each page slides in from the side it lies on. The sheet itself rises in and
      drops away with warren/web's sheet transition (Entry.svelte). */
@@ -653,14 +595,12 @@ html.entry-open, html.entry-open body { overflow: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
   /* What Burrow's own reduced-motion list leaves moving. */
-  .bh-meter__cap, .bh-meter__extra, .bh-nav__pill, .bh-bottomnav, .bh-bottomnav.is-away, .entry__dots span, .disclosure > summary .bh-icon { transition: none; }
+  .bh-nav__pill, .bh-bottomnav, .bh-bottomnav.is-away, .entry__dots span, .disclosure > summary .bh-icon { transition: none; }
 }
 
 @keyframes c-rise { from { opacity: 0; translate: 0 18px; scale: .98; } }
 @keyframes c-fade { from { opacity: 0; } }
 @keyframes c-pop { from { opacity: 0; scale: .6; } }
-@keyframes c-bloom { from { opacity: 0; scale: .8; rotate: -40deg; } }
-@keyframes c-drop { from { opacity: 0; translate: 0 -60px; } 60% { opacity: 1; } }
 @keyframes c-hop { 30% { translate: 0 -7px; scale: .96 1.05; } 60% { translate: 0 0; scale: 1.04 .96; } }
 @keyframes c-drift { from { translate: -14px 0; } to { translate: 18px 0; } }
 @keyframes c-sway { from { rotate: -8deg; } to { rotate: 8deg; } }
