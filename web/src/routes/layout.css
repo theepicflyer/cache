@@ -139,8 +139,8 @@
  * Watch-style progress: a full circle is the goal, filled clockwise from the top. Budgets are mint and
  * lap round again in tomato past their budget; funds are sky and fill toward their target. */
 .ring { position: relative; display: inline-grid; place-items: center; width: var(--ring); height: var(--ring); flex: none; }
-.ring > svg { display: block; rotate: -90deg; overflow: visible; }
-.ring > svg > circle { fill: none; stroke-linecap: round; }
+.ring > svg { display: block; overflow: visible; }
+.ring > svg > path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .ring__fill, .ring__over { stroke-dasharray: var(--p) 100; }
 .ring--budget .ring__track { stroke: var(--mint-soft); }
 .ring--budget .ring__fill { stroke: var(--mint); }
@@ -190,8 +190,8 @@
 @container (max-width: 473px) { .kpis > .kpi:last-child:nth-child(odd) { grid-column: 1 / -1; } }
 
 /* ---------- spend list ---------- */
-/* A card of cards: a sunk card whose items are white cards of their own (History's weeks of days, Trends' funds). */
-.group { padding: 0 var(--space-3) var(--space-3); background: var(--surface-sunk); }
+/* A card of cards: a sunk card, outlined so it stands off the page, whose items are white cards of their own (History's weeks of days, Trends' funds). */
+.group { padding: 0 var(--space-3) var(--space-3); border: var(--border-sticker) solid var(--outline); background: var(--surface-sunk); box-shadow: var(--shadow-sticker); }
 .group > .bh-card__head { margin: 0; padding: var(--space-3) var(--space-1); }
 .group > .bh-card__foot { margin: 0; padding: var(--space-3) var(--space-1) 0; border-top: 0; }
 .group__items { display: grid; gap: var(--space-2); }
