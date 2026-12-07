@@ -116,9 +116,9 @@
 									<span class="fund-row__text">
 										<span class="fund-row__name">{f.category.name}</span>
 										{#if t !== null && f.category.target}
-											<span class="bh-tag" class:bh-tag--in={t >= 1}>{t >= 1 ? 'Reached' : `${Math.floor(t * 100)}% of`} {money(f.category.target)}</span>
+											<span class="bh-tag" class:bh-tag--in={t >= 1}>{#if t >= 1}<span class="tag-unit">Reached</span>{money(f.category.target)}{:else}{Math.floor(t * 100)}%<span class="tag-unit">of {money(f.category.target)}</span>{/if}</span>
 										{:else if f.topup}
-											<span class="bh-tag"><Icon name="repeat" size={14} />+{money(f.topup)} a month</span>
+											<span class="bh-tag"><Icon name="repeat" size={14} />+{money(f.topup)}<span class="tag-unit">a month</span></span>
 										{/if}
 									</span>
 									<span class="fund-row__balance" class:over-text={f.balance < 0}><Money value={f.balance} /></span>

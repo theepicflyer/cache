@@ -120,13 +120,11 @@
 			<Chart data={chart} label="History" small />
 			{#if trend?.months_counted}
 				<div class="kpis" style="margin-top:16px">
-					<div class="kpi"><span class="kpi__label">Average spent</span><span class="kpi__value">{money(trend.avg_spent)}</span><span class="kpi__sub">a month</span></div>
-					<div class="kpi"><span class="kpi__label">Average budget</span><span class="kpi__value">{money(trend.avg_budget)}</span><span class="kpi__sub">a month</span></div>
 					<div class="kpi">
-						<span class="kpi__label">Months over</span><span class="kpi__value" class:over-text={trend.consistently_over}>{trend.months_over} of {trend.months_counted}</span><span class="kpi__sub"
-							>{trend.total_over ? `${money(trend.total_over)} over in all` : 'never over'}</span
-						>
+						<span class="kpi__label">Months over budget</span><span class="kpi__value" class:over-text={trend.months_over}>{trend.months_over} of {trend.months_counted}</span>
 					</div>
+					<div class="kpi"><span class="kpi__label">Average spent</span><span class="kpi__value" class:over-text={trend.avg_spent > trend.avg_budget}>{money(trend.avg_spent)}</span></div>
+					<div class="kpi"><span class="kpi__label">Average budget</span><span class="kpi__value">{money(trend.avg_budget)}</span></div>
 				</div>
 			{/if}
 			{#if cat.kind !== 'fund'}

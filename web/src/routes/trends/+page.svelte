@@ -86,27 +86,15 @@
 					<div class="kpi">
 						<span class="kpi__label">Months over budget</span>
 						<span class="kpi__value" class:over-text={a.months_over}>{a.months_over} of {complete}</span>
-						<span class="kpi__sub">complete months</span>
 					</div>
 					<div class="kpi">
 						<span class="kpi__label">Average spent</span>
-						<span class="kpi__value"><Money value={a.avg_spent} /></span>
-						<span class="kpi__sub">a month, budgets only</span>
+						<span class="kpi__value" class:over-text={a.avg_spent > a.avg_budget}><Money value={a.avg_spent} /></span>
 					</div>
 					<div class="kpi">
 						<span class="kpi__label">Average budget</span>
 						<span class="kpi__value"><Money value={a.avg_budget} /></span>
-						<span class="kpi__sub">
-							{#if a.avg_spent > a.avg_budget}<span class="over-text">{money(a.avg_spent - a.avg_budget)} over</span> on average{:else}{money(a.avg_budget - a.avg_spent)} under on average{/if}
-						</span>
 					</div>
-					{#if a.flagged.length}
-						<div class="kpi">
-							<span class="kpi__label">Over most months</span>
-							<span class="kpi__value over-text">{a.flagged.length}</span>
-							<span class="kpi__sub">{a.flagged.length === 1 ? 'category' : 'categories'}</span>
-						</div>
-					{/if}
 				</div>
 			</section>
 
@@ -238,31 +226,38 @@
 				</section>
 			{/if}
 
-			{#each a.funds as f (f.category.id)}
-				<!-- a fund's own card: what it holds, what goes in each month, what went out this month, and where it is heading -->
-				<section class="bh-card fund-card" aria-labelledby="fund-{f.category.id}">
-					<div class="bh-card__head">
-						<a class="fund-card__name wn-press" href="/categories/{f.category.id}">
-							<CategoryTile category={f.category} />
-							<h2 class="bh-card__title" id="fund-{f.category.id}">{f.category.name}</h2>
-						</a>
-						<span class="fund-card__balance" class:over-text={f.balance_now < 0}><Money value={f.balance_now} /></span>
-					</div>
-					<div class="bh-tags fund-card__tags">
-						<span class="bh-tag"><Icon name="repeat" size={14} />+{money(f.topup_now)} a month</span>
-						<span class="bh-tag" class:bh-tag--over={f.spent_now > f.topup_now}>{f.spent_now > 0 ? `${money(f.spent_now)} spent` : 'Nothing spent'} in {month(a.months.at(-1)!, 'name')}</span>
-					</div>
-					<Chart data={fundChart(f)} label="What {f.category.name} gained or lost each month, with its three-month average" small />
-					<div class="bh-card__foot">
-						<span>3-month average</span>
-						{#if f.trend_now === 0}
-							<span class="bh-tag">Holding steady</span>
-						{:else}
-							<span class="bh-tag" class:bh-tag--in={f.trend_now > 0} class:bh-tag--over={f.trend_now < 0}><Icon name={f.trend_now > 0 ? 'arrow-up' : 'arrow-down'} size={14} />{f.trend_now > 0 ? 'Growing' : 'Shrinking'} {money(Math.abs(f.trend_now))} a month</span>
-						{/if}
+			{#if a.funds.length}
+				<!-- each fund a card of its own inside Funds: what it holds, what goes in each month, what went out this month, and where it is heading -->
+				<section class="bh-card group span-2" aria-labelledby="funds-title">
+					<div class="bh-card__head"><h2 class="bh-card__title section-title" id="funds-title">Funds</h2></div>
+					<div class="group__items group__items--2">
+					{#each a.funds as f (f.category.id)}
+						<section class="inner-card fund-card" aria-labelledby="fund-{f.category.id}">
+							<div class="bh-card__head">
+								<a class="fund-card__name wn-press" href="/categories/{f.category.id}">
+									<CategoryTile category={f.category} />
+									<h3 class="bh-card__title" id="fund-{f.category.id}">{f.category.name}</h3>
+								</a>
+								<span class="fund-card__balance" class:over-text={f.balance_now < 0}><Money value={f.balance_now} /></span>
+							</div>
+							<div class="bh-tags fund-card__tags">
+								<span class="bh-tag"><Icon name="repeat" size={14} />+{money(f.topup_now)}<span class="tag-unit">a month</span></span>
+								<span class="bh-tag" class:bh-tag--over={f.spent_now > f.topup_now}>{#if f.spent_now > 0}{money(f.spent_now)}<span class="tag-unit">spent in {month(a.months.at(-1)!, 'name')}</span>{:else}Nothing spent in {month(a.months.at(-1)!, 'name')}{/if}</span>
+							</div>
+							<Chart data={fundChart(f)} label="What {f.category.name} gained or lost each month, with its three-month average" small />
+							<div class="bh-card__foot">
+								<span>3-month average</span>
+								{#if f.trend_now === 0}
+									<span class="bh-tag">Holding steady</span>
+								{:else}
+									<span class="bh-tag" class:bh-tag--in={f.trend_now > 0} class:bh-tag--over={f.trend_now < 0}><Icon name={f.trend_now > 0 ? 'arrow-up' : 'arrow-down'} size={14} /><span class="tag-unit">{f.trend_now > 0 ? 'Growing' : 'Shrinking'}</span>{money(Math.abs(f.trend_now))}<span class="tag-unit">a month</span></span>
+								{/if}
+							</div>
+						</section>
+					{/each}
 					</div>
 				</section>
-			{/each}
+			{/if}
 		</div>
 	{/if}
 {/if}

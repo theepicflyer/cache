@@ -226,7 +226,7 @@ export interface RecurringList {
 export interface EntryData {
 	cats: Category[];
 	/** Past titles: text, category id, type and the amount last used. */
-	titles: { t: string; c: number; y: TxnType; a: number }[];
+	titles: { t: string; c: number; y: TxnType; a: number; d: string }[];
 	today: string;
 }
 /** What a write returns. */

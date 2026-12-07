@@ -423,7 +423,7 @@ export function categoriesForEntry(db: Db): Category[] {
 }
 
 /** Recent distinct titles with the category, type and amount last used for each, newest first. */
-export function titleSuggestions(db: Db, limit = 300): { t: string; c: number; y: Type; a: number }[] {
+export function titleSuggestions(db: Db, limit = 300): { t: string; c: number; y: Type; a: number; d: string }[] {
   const latest = db
     .select({ id: max(transactions.id) })
     .from(transactions)
@@ -434,12 +434,12 @@ export function titleSuggestions(db: Db, limit = 300): { t: string; c: number; y
     .map((r) => r.id!);
   if (!latest.length) return [];
   const rows = db
-    .select({ id: transactions.id, t: transactions.title, c: transactions.category_id, y: transactions.type, a: transactions.amount })
+    .select({ id: transactions.id, t: transactions.title, c: transactions.category_id, y: transactions.type, a: transactions.amount, d: transactions.date })
     .from(transactions)
     .where(inArray(transactions.id, latest))
     .orderBy(desc(transactions.id))
     .all();
-  return rows.map(({ t, c, y, a }) => ({ t, c, y, a }));
+  return rows.map(({ t, c, y, a, d }) => ({ t, c, y, a, d }));
 }
 
 // --- recurring ------------------------------------------------------------------------------------

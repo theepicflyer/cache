@@ -215,7 +215,7 @@ test("entry helpers: categories in a fixed order, titles with their last categor
   expect(services.categoriesForEntry(db).map((c) => c.name)).toEqual(["Alpha", "Beta", "Car"]);
   // newest entry first, each title once, with the category it was last used with
   expect(services.titleSuggestions(db)).toEqual([
-    { t: "Tyres", c: fund.id, y: "expense", a: 100 },
-    { t: "Coffee", c: a.id, y: "expense", a: 100 },
+    { t: "Tyres", c: fund.id, y: "expense", a: 100, d: "2026-01-01" },
+    { t: "Coffee", c: a.id, y: "expense", a: 100, d: "2026-03-03" },
   ]);
 });

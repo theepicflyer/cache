@@ -7,7 +7,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import Skeleton from '#lib/components/Skeleton.svelte';
 	import TransactionRow from '#lib/components/TransactionRow.svelte';
-	import { addDays, day, money, month, weekRange, weekStart } from '#lib/format.ts';
+	import { addDays, day, money, month, signedMoney, weekRange, weekStart } from '#lib/format.ts';
 	import { toasts } from '#lib/state.svelte.ts';
 	import type { History } from '#lib/types.ts';
 	import { untrack } from 'svelte';
@@ -181,35 +181,39 @@
 			{#key shownFilters}
 				<div class="weeks" in:fade={{ duration: 220 }}>
 					{#if data.filtered}
-						<div class="bh-card results bh-tags">
-							<span class="bh-tag">{data.count} found</span>
-							{#if data.spent}<span class="bh-tag">{money(data.spent)} out</span>{/if}
-							{#if data.received}<span class="bh-tag bh-tag--in">{money(data.received)} in</span>{/if}
+						<div class="bh-card results">
+							<span>{data.count} found</span>
+							<span class="flows">
+								{#if data.spent}<span class="over-text">{signedMoney(data.spent, 'expense')}</span>{/if}
+								{#if data.received}<span class="in-text">{signedMoney(data.received, 'income')}</span>{/if}
+							</span>
 						</div>
 					{/if}
 					{#each weeks as w (w.start)}
 						{@const name = weekName(w.start)}
 						{@const week = flows(w.days.flatMap((d) => d.rows))}
-						<section class="bh-card week" transition:row animate:flip>
+						<section class="bh-card group" transition:row animate:flip>
 							<div class="bh-card__head">
 								<h2 class="bh-card__title">{name ?? weekRange(w.start)}</h2>
 								{#if name}<span class="bh-when"><Icon name="calendar" size={14} />{weekRange(w.start)}</span>{/if}
 							</div>
-							{#each w.days as d (d.date)}
-								{@const total = dayTotal(d.rows)}
-								<div class="day-group" transition:row animate:flip>
-									<h3 class="day">
-										<Icon name="calendar" size={16} />{d.date === data.today ? 'Today' : day(d.date)}
-										<span class="day__total" class:in-text={total > 0}>{total > 0 ? `+${money(total)}` : money(total)}</span>
-									</h3>
-									{#each d.rows as txn (txn.id)}<div class="txn" transition:row animate:flip><TransactionRow {txn} /></div>{/each}
-								</div>
-							{/each}
+							<div class="group__items">
+								{#each w.days as d (d.date)}
+									{@const total = dayTotal(d.rows)}
+									<div class="inner-card" transition:row animate:flip>
+										<h3 class="day">
+											<Icon name="calendar" size={16} />{d.date === data.today ? 'Today' : day(d.date)}
+											<span class="day__total" class:in-text={total > 0}>{total > 0 ? `+${money(total)}` : money(total)}</span>
+										</h3>
+										{#each d.rows as txn (txn.id)}<div class="txn" transition:row animate:flip><TransactionRow {txn} /></div>{/each}
+									</div>
+								{/each}
+							</div>
 							<div class="bh-card__foot">
 								<span>The week</span>
-								<span class="bh-tags">
-									{#if week.out}<span class="bh-tag">{money(week.out)} out</span>{/if}
-									{#if week.in}<span class="bh-tag bh-tag--in">{money(week.in)} in</span>{/if}
+								<span class="flows">
+									{#if week.out}<span class="over-text">{signedMoney(week.out, 'expense')}</span>{/if}
+									{#if week.in}<span class="in-text">{signedMoney(week.in, 'income')}</span>{/if}
 								</span>
 							</div>
 						</section>

@@ -162,10 +162,13 @@
 
 /* Home's funds: one line each, the balance at a glance and a ring when there's a target. */
 .funds { display: grid; }
-/* Trends: a card per fund. */
+/* In a tag holding an amount, the amount is the strong part and the words round it are quieter. */
+.tag-unit { font-weight: 400; opacity: .78; }
+/* Trends: a card per fund, inside Funds. */
+.fund-card { padding: var(--space-3); }
 .fund-card__name { display: flex; align-items: center; gap: var(--space-3); min-width: 0; color: inherit; text-decoration: none; }
 .fund-card__name .bh-card__title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fund-card__balance { flex: none; font: 600 24px/30px var(--font-display); font-variant-numeric: tabular-nums; color: var(--ink); white-space: nowrap; }
+.fund-card__balance { flex: none; font: 600 22px/28px var(--font-display); font-variant-numeric: tabular-nums; color: var(--ink); white-space: nowrap; }
 .fund-card__balance.over-text { color: var(--tomato-text); }
 .fund-card__tags { margin-bottom: var(--space-3); }
 .fund-row { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) 0; color: inherit; text-decoration: none; }
@@ -182,19 +185,25 @@
 .kpi { display: grid; gap: 2px; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--surface-sunk); }
 .kpi__label { font: 600 12px/16px var(--font-sans); letter-spacing: .02em; color: var(--ink-muted); }
 .kpi__value { font: 600 22px/28px var(--font-display); font-variant-numeric: tabular-nums; color: var(--ink); }
-.kpi__sub { font-size: 14px; line-height: 20px; color: var(--ink-muted); }
 /* When they wrap two to a row, an odd last one takes the whole row rather than sitting alone. */
 .kpis { container-type: inline-size; }
 @container (max-width: 473px) { .kpis > .kpi:last-child:nth-child(odd) { grid-column: 1 / -1; } }
 
 /* ---------- spend list ---------- */
-/* History: a card a week, each day in it a band with its net on the right, then its rows. */
+/* A card of cards: a sunk card whose items are white cards of their own (History's weeks of days, Trends' funds). */
+.group { padding: 0 var(--space-3) var(--space-3); background: var(--surface-sunk); }
+.group > .bh-card__head { margin: 0; padding: var(--space-3) var(--space-1); }
+.group > .bh-card__foot { margin: 0; padding: var(--space-3) var(--space-1) 0; border-top: 0; }
+.group__items { display: grid; gap: var(--space-2); }
+@media (min-width: 1024px) { .group__items--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); align-items: start; } }
+.inner-card { min-width: 0; padding: 0 var(--space-3); background: var(--surface); border-radius: var(--radius-md); box-shadow: 0 1px 2px rgb(43 34 64 / .08); }
+/* History */
 .weeks { display: grid; gap: var(--space-4); }
-.week { padding: 0 var(--space-4); overflow: hidden; }
-.week > .bh-card__head { margin: 0; padding: var(--space-3) 0; }
-.week > .bh-card__foot { margin: 0; padding: var(--space-3) 0 var(--space-4); }
-.results { padding: var(--space-3) var(--space-4); }
-.day { display: flex; align-items: center; gap: var(--space-2); margin: 0 calc(-1 * var(--space-4)); padding: 8px var(--space-4); background: var(--surface-tray); border-block: var(--border-hair) solid var(--line); font: 600 15px/20px var(--font-display); color: var(--ink); }
+.flows { display: flex; gap: var(--space-3); font: 600 15px/20px var(--font-sans); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.flows .over-text { color: var(--tomato-text); }
+.flows .in-text { color: var(--mint-text); }
+.results { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); font: 400 14px/20px var(--font-sans); color: var(--ink-muted); }
+.day { display: flex; align-items: center; gap: var(--space-2); margin: 0; padding: 10px 0; border-bottom: var(--border-hair) solid var(--line); font: 600 15px/20px var(--font-display); color: var(--ink); }
 .day .bh-icon { flex: none; color: var(--ink-muted); }
 .day__total { margin-left: auto; font: 600 14px/20px var(--font-sans); color: var(--ink-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .day__total.in-text { color: var(--mint-text); }
@@ -443,14 +452,10 @@ html.entry-open, html.entry-open body { overflow: hidden; }
 .entry__used { flex: 1; min-height: 0; display: flex; flex-direction: column; margin-bottom: var(--space-3); border: var(--border-sticker) solid var(--outline); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-sticker); overflow: hidden; }
 .entry__used-head, .entry__details-head { flex: none; padding: 10px var(--space-4); border-bottom: var(--border-hair) solid var(--line); background: var(--surface-sunk); }
 .entry__used-title, .entry__details-head { margin: 0; font: 600 15px/20px var(--font-display); color: var(--ink); }
-.entry__used-sub { margin: 2px 0 0; font-size: 13px; line-height: 18px; color: var(--ink-muted); }
 .entry__suggest { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0; padding: 0; list-style: none; }
-.entry__suggest button { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); width: 100%; min-height: 60px; padding: var(--space-2) var(--space-4); border: 0; background: none; color: var(--ink); text-align: left; cursor: pointer; }
-.entry__suggest li + li button { border-top: var(--border-hair) solid var(--line); }
-.entry__suggest button:active, .entry__suggest button:hover { background: var(--surface-sunk); }
-.entry__suggest-text { display: grid; justify-items: start; gap: 3px; min-width: 0; }
-.entry__suggest-title { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 16px/22px var(--font-sans); }
-.entry__suggest-amount { flex: none; font: 600 15px/20px var(--font-sans); color: var(--ink-muted); white-space: nowrap; }
+.entry__suggest .spend { padding: var(--space-3) var(--space-4); }
+.entry__suggest li + li .spend { border-top: var(--border-hair) solid var(--line); }
+.entry__suggest .spend:active, .entry__suggest .spend:hover { background: var(--surface-sunk); }
 
 /* category */
 .entry__cats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }

@@ -9,7 +9,7 @@
 	import { goto, pushState } from '$app/navigation';
 	import { ApiError, changes, del, dragToDismiss, fade, get, haptic, patch, post, sheet } from 'warren/web';
 	import { calendarDays, daysAgo, localToday, shortDate, weekday } from '#lib/entry/dates.ts';
-	import { addDays, addMonths, month as monthText, monthOf, signedMoney } from '#lib/format.ts';
+	import { addDays, addMonths, day, month as monthText, monthOf, signedMoney } from '#lib/format.ts';
 	import { entry, toasts } from '#lib/state.svelte.ts';
 	import type { Category, EntryData, Saved, Txn, TxnType, Unit } from '#lib/types.ts';
 	import { flushSync, onMount, tick, untrack } from 'svelte';
@@ -487,21 +487,22 @@
 				</div>
 				<!-- Past titles, in a card of their own: a tap fills the category and goes to the review. -->
 				<section class="entry__used" hidden={!suggestions.length} aria-labelledby="entry-used">
-					<header class="entry__used-head">
-						<p class="entry__used-title" id="entry-used">Used before</p>
-						<p class="entry__used-sub">Pick one to fill in its category.</p>
-					</header>
+					<header class="entry__used-head"><p class="entry__used-title" id="entry-used">Used before</p></header>
 					<ul class="entry__suggest" role="listbox" aria-labelledby="entry-used">
 						{#each suggestions as m (m.t + m.c)}
 							{@const c = cats.get(m.c)}
 							<li>
-								<!-- pointerdown keeps the keyboard from bouncing before the page changes -->
-								<button type="button" onpointerdown={(e) => e.preventDefault()} onclick={() => suggest(m)}>
-									<span class="entry__suggest-text">
-										<span class="entry__suggest-title">{m.t}</span>
-										{#if c}<span class="cat-pill">{c.name}</span>{/if}
+								<!-- the same row as everywhere else; pointerdown keeps the keyboard from bouncing before the page changes -->
+								<button type="button" class="spend" onpointerdown={(e) => e.preventDefault()} onclick={() => suggest(m)}>
+									{#if c}<CategoryTile category={c} />{/if}
+									<span class="spend__text">
+										<span class="spend__title">{m.t}</span>
+										{#if c}<span class="spend__sub"><span class="cat-pill">{c.name}</span></span>{/if}
 									</span>
-									<span class="entry__suggest-amount num">{signedMoney(m.a, m.y || 'expense')}</span>
+									<span class="bh-row__end">
+										<span class="spend__amount" class:is-in={m.y === 'income'}>{signedMoney(m.a, m.y || 'expense')}</span>
+										<span class="bh-when"><Icon name="calendar" size={14} />{day(m.d)}</span>
+									</span>
 								</button>
 							</li>
 						{/each}
