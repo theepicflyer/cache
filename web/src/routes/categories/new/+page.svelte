@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { ApiError, changes, post } from 'warren/web';
+	import { ApiError, changes, haptic, post } from 'warren/web';
+	import Back from '#lib/components/Back.svelte';
 	import CategoryForm, { type CategoryValues } from '#lib/components/CategoryForm.svelte';
 	import { Habitat } from 'warren/burrow';
 	import { toasts } from '#lib/state.svelte.ts';
@@ -28,6 +29,7 @@
 		try {
 			const res = await post<{ toast: string }>('/api/categories', values);
 			toasts.show(res.toast);
+			haptic('success');
 			changes.changed();
 			await goto('/settings');
 		} catch (err) {
@@ -42,7 +44,7 @@
 <svelte:head><title>New category · Cache</title></svelte:head>
 
 <Habitat class="bh-habitat--page" bounce kind="river" mood="busy">
-	<span class="bh-habitat__eyebrow"><a href="/settings" style="color:inherit">Settings</a></span>
+	<Back href="/settings" label="Settings" />
 	<h1 class="page-title">New category</h1>
 </Habitat>
 <form class="bh-card form-grid" onsubmit={submit}>

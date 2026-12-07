@@ -1,11 +1,13 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { ApiError, changes, del, get, patch, post, query } from 'warren/web';
-	import { month, plural } from '#lib/format.ts';
+	import { ApiError, changes, del, get, haptic, patch, post, query } from 'warren/web';
+	import { day, plural } from '#lib/format.ts';
 	import { toasts } from '#lib/state.svelte.ts';
 	import type { Category, EntryData, Rule, Saved, TxnType, Unit } from '#lib/types.ts';
 	import { onMount } from 'svelte';
 	import { Habitat } from 'warren/burrow';
+	import Back from './Back.svelte';
+	import DateField from './DateField.svelte';
 	import Icon from './Icon.svelte';
 
 	/** Add a recurring rule, or edit `rule`. */
@@ -27,6 +29,7 @@
 	let note = $state(start?.note ?? '');
 
 	let cats = $state<Category[]>([]);
+	let today = $state(new Date().toISOString().slice(0, 10));
 	let errors = $state<Record<string, string>>({});
 	let formError = $state('');
 	let busy = $state(false);
@@ -38,16 +41,16 @@
 			// An archived category is not offered for new rules, but a rule already in one keeps it.
 			if (start && !list.some((c) => c.id === start.category_id)) list.push(start.category);
 			cats = list.sort((a, b) => a.position - b.position || a.name.localeCompare(b.name));
+			today = entry.today;
 			if (!startDate) startDate = entry.today;
 		} catch (err) {
 			toasts.error(err);
 		}
 	});
 
-	/** "Next on 25 November". */
-	const nextText = (d: string) => `Next on ${Number(d.slice(8, 10))} ${month(d, 'name')}`;
 
 	async function done(res: Saved) {
+		haptic('success');
 		toasts.show(res.created ? `${res.toast}. ${plural(res.created, 'entry', 'entries')} added.` : res.toast);
 		// Leave first: announcing the change while this page is up reloads a rule that may be deleted.
 		await goto('/recurring');
@@ -95,12 +98,24 @@
 </script>
 
 <Habitat class="bh-habitat--page" bounce kind="river" mood="busy">
-	<span class="bh-habitat__eyebrow"><a href="/recurring" style="color:inherit">Recurring</a></span>
+	<Back href="/recurring" label="Recurring" />
 	<h1 class="page-title">{rule ? rule.title : 'New recurring'}</h1>
-	{#if rule}<p class="bh-habitat__sub">{rule.paused ? 'Paused' : rule.next ? nextText(rule.next) : 'Ended'}</p>{/if}
+	{#if rule}
+		<div class="bh-facts">
+			{#if rule.paused}<span class="bh-tag">Paused</span>{:else if rule.next}<span class="bh-tag"><Icon name="calendar" size={14} />Next {day(rule.next)}</span>{:else}<span class="bh-tag">Ended</span>{/if}
+		</div>
+	{/if}
 </Habitat>
 
 <form class="bh-card form-grid" onsubmit={save} novalidate>
+	<div class="bh-card__heading">
+		<h2 class="bh-card__title section-title">{rule ? 'Details' : 'What repeats'}</h2>
+		<p class="bh-card__sub">
+			{rule
+				? 'Saving changes every entry still to come. Entries already added stay as they are; edit those in History.'
+				: 'It adds a transaction on each date. A first date in the past adds the entries up to today.'}
+		</p>
+	</div>
 	{#if formError}<p class="form-error">{formError}</p>{/if}
 	<div class="form-grid form-grid--2">
 		<div class="field span-2">
@@ -147,14 +162,12 @@
 		</div>
 		<div class="field" class:has-error={errors.start_date}>
 			<label for="id_start_date">First date</label>
-			<input class="input" type="date" id="id_start_date" name="start_date" bind:value={startDate} required />
-			{#if !rule}<span class="field__hint">A first date in the past adds the entries up to today.</span>{/if}
+			<DateField id="id_start_date" bind:value={startDate} {today} />
 			{#if errors.start_date}<span class="field__error">{errors.start_date}</span>{/if}
 		</div>
 		<div class="field" class:has-error={errors.end_date}>
 			<label for="id_end_date">Last date</label>
-			<input class="input" type="date" id="id_end_date" name="end_date" bind:value={endDate} />
-			<span class="field__hint">Optional.</span>
+			<DateField id="id_end_date" bind:value={endDate} {today} optional placeholder="None, it keeps going" />
 			{#if errors.end_date}<span class="field__error">{errors.end_date}</span>{/if}
 		</div>
 		<div class="field span-2">
@@ -162,20 +175,21 @@
 			<textarea class="textarea" id="id_note" name="note" rows="2" bind:value={note}></textarea>
 		</div>
 	</div>
-	{#if rule}<p class="note">Saving changes every entry still to come. Entries already added stay as they are; edit those on the History page.</p>{/if}
 	<div class="actions actions--end">
 		<a class="bh-btn bh-btn--ghost wn-press" href="/recurring">Cancel</a>
 		<button class="bh-btn bh-btn--primary wn-press" type="submit" disabled={busy}>{rule ? 'Save changes' : 'Add recurring'}</button>
 	</div>
+	{#if rule}
+		{@const id = rule.id}
+		<!-- the rule's other actions, in the tray along the card's bottom -->
+		<div class="bh-card__tray">
+			<button class="bh-btn bh-btn--ghost bh-btn--sm wn-press" type="button" disabled={busy} onclick={() => act(() => post(`/api/recurring/${id}/toggle`))}>
+				{#if rule.paused}<Icon name="play" size={18} /> Resume{:else}<Icon name="pause" size={18} /> Pause{/if}
+			</button>
+			<a class="bh-btn bh-btn--ghost bh-btn--sm wn-press" href="/history{query({ q: rule.title })}"><Icon name="list" size={18} /> Past entries</a>
+			<button class="bh-btn bh-btn--ghost bh-btn--sm bh-btn--danger wn-press" type="button" disabled={busy} onclick={() => act(() => del(`/api/recurring/${id}`))}
+				><Icon name="trash" size={18} /> Delete</button
+			>
+		</div>
+	{/if}
 </form>
-
-{#if rule}
-	{@const id = rule.id}
-	<div class="actions" style="margin-top:16px">
-		<button class="bh-btn bh-btn--secondary bh-btn--sm wn-press" type="button" disabled={busy} onclick={() => act(() => post(`/api/recurring/${id}/toggle`))}>
-			{#if rule.paused}<Icon name="play" size={18} /> Resume{:else}<Icon name="pause" size={18} /> Pause{/if}
-		</button>
-		<button class="bh-btn bh-btn--ghost bh-btn--sm bh-btn--danger wn-press" type="button" disabled={busy} onclick={() => act(() => del(`/api/recurring/${id}`))}><Icon name="trash" size={18} /> Delete</button>
-		<a class="bh-btn bh-btn--ghost bh-btn--sm wn-press" href="/history{query({ q: rule.title })}">Past entries</a>
-	</div>
-{/if}

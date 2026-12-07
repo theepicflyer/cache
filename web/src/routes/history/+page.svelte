@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { fade, flip, get, loaded, query, rise, row } from 'warren/web';
+	import { fade, flip, get, loaded, query, row } from 'warren/web';
 	import Empty from '#lib/components/Empty.svelte';
 	import { Habitat } from 'warren/burrow';
 	import Icon from '#lib/components/Icon.svelte';
@@ -31,6 +31,35 @@
 		older = [];
 	});
 	const last = $derived(older.at(-1) ?? data);
+
+	/** Every loaded page's days as one list; a day cut across two pages is one day. */
+	const days = $derived.by(() => {
+		const out: { date: string; rows: History['days'][number]['rows'] }[] = [];
+		const byDate = new Map<string, (typeof out)[number]>();
+		for (const chunk of data ? [data, ...older] : []) {
+			for (const d of chunk.days) {
+				const seen = byDate.get(d.date);
+				if (seen) seen.rows = [...seen.rows, ...d.rows];
+				else {
+					const fresh = { date: d.date, rows: [...d.rows] };
+					byDate.set(d.date, fresh);
+					out.push(fresh);
+				}
+			}
+		}
+		return out;
+	});
+
+	/** A day's net: income in, expenses out. */
+	const dayTotal = (rows: History['days'][number]['rows']) => rows.reduce((sum, t) => sum + (t.type === 'income' ? t.amount : -t.amount), 0);
+
+	/** Older pages load on their own as the end of the list comes near; the button stays for when they don't. */
+	function nearEnd(node: HTMLElement) {
+		void older.length; // look again after each page arrives, in case the end is still in view
+		const io = new IntersectionObserver((seen) => seen.some((e) => e.isIntersecting) && loadOlder(), { rootMargin: '600px 0px' });
+		io.observe(node);
+		return () => io.disconnect();
+	}
 
 	/**
 	 * The filters the list on screen was loaded with. Other filters cross-fade to a new list; the same
@@ -84,7 +113,6 @@
 	<Skeleton cards={[150, 300, 300]} />
 {:else}
 	<Habitat class="bh-habitat--page" bounce kind="burrow" mood={data.filtered && !data.count ? 'worried' : 'happy'}>
-		<span class="bh-habitat__eyebrow">Transactions</span>
 		<h1 class="page-title">History</h1>
 		{#if data.filtered}
 			<div class="bh-facts">
@@ -103,24 +131,29 @@
 			<span class="sr-only">Search</span>
 			<input type="search" name="q" bind:value={q} oninput={onSearch} placeholder="Search titles and notes" enterkeyhint="search" />
 		</label>
-		<div class="bh-seg" role="radiogroup" aria-label="Type">
-			{#each [['', 'All'], ['expense', 'Expenses'], ['income', 'Income']] as [value, label] (value)}
-				<label
-					><input type="radio" name="type" {value} checked={filters.type === value} onchange={() => apply({ type: value })} /><span class="bh-seg__opt">{label}</span></label
-				>
-			{/each}
-		</div>
-		<div class="filters__row">
-			<label
-				><span class="sr-only">Month</span>
-				<select class="select" name="month" value={filters.month} onchange={(e) => apply({ month: e.currentTarget.value })}>
+		<!-- each chip names its filter, or shows its value once set; the native select inside it does the picking -->
+		<div class="filters__chips">
+			<label class="filter" class:is-set={filters.type}>
+				<span class="filter__text" aria-hidden="true">{filters.type === 'income' ? 'Income' : filters.type === 'expense' ? 'Expenses' : 'Type'}</span>
+				<span class="sr-only">Type</span>
+				<select name="type" value={filters.type} onchange={(e) => apply({ type: e.currentTarget.value })}>
+					<option value="">All types</option>
+					<option value="expense">Expenses</option>
+					<option value="income">Income</option>
+				</select>
+			</label>
+			<label class="filter" class:is-set={filters.month}>
+				<span class="filter__text" aria-hidden="true">{filters.month ? month(filters.month, 'short') : 'Month'}</span>
+				<span class="sr-only">Month</span>
+				<select name="month" value={filters.month} onchange={(e) => apply({ month: e.currentTarget.value })}>
 					<option value="">All months</option>
 					{#each data.months as m (m)}<option value={m}>{month(m)}</option>{/each}
 				</select>
 			</label>
-			<label
-				><span class="sr-only">Category</span>
-				<select class="select" name="category" value={filters.category} onchange={(e) => apply({ category: e.currentTarget.value })}>
+			<label class="filter filter--grow" class:is-set={filters.category}>
+				<span class="filter__text" aria-hidden="true">{data.categories.find((c) => String(c.id) === filters.category)?.name ?? 'Category'}</span>
+				<span class="sr-only">Category</span>
+				<select name="category" value={filters.category} onchange={(e) => apply({ category: e.currentTarget.value })}>
 					<option value="">All categories</option>
 					{#each data.categories as c (c.id)}<option value={String(c.id)}>{c.name}{c.archived ? ' (archived)' : ''}</option>{/each}
 				</select>
@@ -129,27 +162,24 @@
 	</form>
 
 	<div id="results">
-		{#if data.days.length}
+		{#if days.length}
 			{#key shownFilters}
-				<div in:fade={{ duration: 220 }}>
-					{#each [data, ...older] as chunk (chunk.page)}
-						<!-- an older page rises in under the last -->
-						<div class="chunk" in:rise>
-							{#each chunk.days as d (d.date)}
-								<section class="day-group" transition:row animate:flip>
-									<h2 class="day"><Icon name="calendar" size={16} />{d.date === data.today ? 'Today' : day(d.date)}<span class="day__line" aria-hidden="true"></span></h2>
-									<div class="list">
-										{#each d.rows as txn (txn.id)}<div class="txn" transition:row animate:flip><TransactionRow {txn} /></div>{/each}
-									</div>
-								</section>
-							{/each}
-						</div>
+				<div class="ledger" in:fade={{ duration: 220 }}>
+					{#each days as d (d.date)}
+						{@const total = dayTotal(d.rows)}
+						<section class="day-group" transition:row animate:flip>
+							<h2 class="day">
+								<Icon name="calendar" size={16} />{d.date === data.today ? 'Today' : day(d.date)}
+								<span class="day__total" class:in-text={total > 0}>{total > 0 ? `+${money(total)}` : money(total)}</span>
+							</h2>
+							{#each d.rows as txn (txn.id)}<div class="txn" transition:row animate:flip><TransactionRow {txn} /></div>{/each}
+						</section>
 					{/each}
 				</div>
 			{/key}
 			{#if last && last.page < last.pages}
-				<div class="more">
-					<button type="button" class="bh-btn bh-btn--secondary bh-btn--sm wn-press" disabled={loadingOlder} onclick={loadOlder}>Load older transactions</button>
+				<div class="more" {@attach nearEnd}>
+					<button type="button" class="bh-btn bh-btn--secondary bh-btn--sm wn-press" disabled={loadingOlder} onclick={loadOlder}>{loadingOlder ? 'Loading older transactions' : 'Load older transactions'}</button>
 				</div>
 			{/if}
 		{:else if data.filtered}

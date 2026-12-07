@@ -267,7 +267,7 @@ export function routes(api: Hono<AppEnv>, ctx: AppContext): void {
   api.get("/entry", (c) => {
     const now = today();
     return c.json({
-      cats: services.categoriesForEntry(db, now).map(categoryOut),
+      cats: services.categoriesForEntry(db).map(categoryOut),
       titles: services.titleSuggestions(db),
       today: now,
     });
@@ -340,6 +340,8 @@ export function routes(api: Hono<AppEnv>, ctx: AppContext): void {
       recent: transactionsOut(db, recent),
       balance: category.kind === "fund" ? book.fundBalance(category, month) : null,
       received_now: category.kind === "income" ? book.received(category.id, month) : null,
+      // Pay often lands late in the month: what came in last month stands in until this month's does.
+      received_last: category.kind === "income" ? book.received(category.id, addMonths(month, -1)) : null,
       amount_now: book.amount(category.id, month),
       amounts: db.select().from(monthly_amounts).where(eq(monthly_amounts.category_id, category.id)).orderBy(desc(monthly_amounts.start_month)).all(),
       this_month: month,

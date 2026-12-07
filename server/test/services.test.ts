@@ -190,7 +190,7 @@ test("categories: unique names, guessed icons, archive instead of delete when us
   expect(ledger.amountFor(db, pay.id, "2026-06")).toBe(0);
 });
 
-test("entry helpers: categories by recent use, titles with their last category", () => {
+test("entry helpers: categories in a fixed order, titles with their last category and amount", () => {
   const { db, category, spend } = testCache();
   const a = category("Alpha");
   const b = category("Beta");
@@ -200,10 +200,11 @@ test("entry helpers: categories by recent use, titles with their last category",
   spend(b, 1, "2026-03-02", { title: "Coffee" });
   spend(a, 1, "2026-03-03", { title: "Coffee" });
   spend(fund, 1, "2026-01-01", { title: "Tyres" });
-  expect(services.categoriesForEntry(db, "2026-03-10", 30).map((c) => c.name)).toEqual(["Beta", "Alpha", "Car"]);
+  // budgets before funds whatever was used most, each in their set order
+  expect(services.categoriesForEntry(db).map((c) => c.name)).toEqual(["Alpha", "Beta", "Car"]);
   // newest entry first, each title once, with the category it was last used with
   expect(services.titleSuggestions(db)).toEqual([
-    { t: "Tyres", c: fund.id, y: "expense" },
-    { t: "Coffee", c: a.id, y: "expense" },
+    { t: "Tyres", c: fund.id, y: "expense", a: 100 },
+    { t: "Coffee", c: a.id, y: "expense", a: 100 },
   ]);
 });

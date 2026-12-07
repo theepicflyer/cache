@@ -23,7 +23,7 @@
 	const charts = $derived(
 		a && {
 			budget: { kind: 'budget' as const, labels: a.months.map(label), budget: a.totals.map((c) => c.budget), spent: a.totals.map((c) => c.spent), partial: a.totals.map((c) => c.partial) },
-			inout: { kind: 'inout' as const, labels: a.months.map(label), income: a.flows.map((f) => f.income), out: a.flows.map((f) => f.out), partial: a.flows.map((f) => f.partial) },
+			net: { kind: 'net' as const, labels: a.months.map(label), net: a.flows.map((f) => f.net), partial: a.flows.map((f) => f.partial) },
 			funds: { kind: 'funds' as const, labels: a.months.map(label), funds: a.funds.map((f) => ({ name: f.category.name, values: f.balances.map((b) => b.balance) })) }
 		}
 	);
@@ -64,7 +64,8 @@
 			</span>
 		</span>
 		<h1 class="page-title">Trends</h1>
-		<p class="bh-habitat__sub" bind:this={heading}>{complete ? `Over budget in ${a.months_over} of ${complete} month${complete === 1 ? '' : 's'}` : 'No complete months yet'}</p>
+		<!-- the counts are the summary card's; the header only says when there are none yet -->
+		<p class="bh-habitat__sub" bind:this={heading} hidden={!!complete}>No complete months yet</p>
 	</Habitat>
 
 	<nav class="bh-seg seg-bar" aria-label="Months shown">
@@ -97,11 +98,13 @@
 							{#if a.avg_spent > a.avg_budget}<span class="over-text">{money(a.avg_spent - a.avg_budget)} over</span> on average{:else}{money(a.avg_budget - a.avg_spent)} under on average{/if}
 						</span>
 					</div>
-					<div class="kpi">
-						<span class="kpi__label">Over most months</span>
-						<span class="kpi__value" class:over-text={a.flagged.length}>{a.flagged.length}</span>
-						<span class="kpi__sub">{a.flagged.length === 1 ? 'category' : 'categories'}</span>
-					</div>
+					{#if a.flagged.length}
+						<div class="kpi">
+							<span class="kpi__label">Over most months</span>
+							<span class="kpi__value over-text">{a.flagged.length}</span>
+							<span class="kpi__sub">{a.flagged.length === 1 ? 'category' : 'categories'}</span>
+						</div>
+					{/if}
 				</div>
 			</section>
 
@@ -173,12 +176,17 @@
 					<span class="legend"><span class="l-under">Under</span><span class="l-near">Within 10%</span><span class="l-over">Over</span><span class="l-partial">Running</span></span>
 				</div>
 				<div class="heat-wrap">
-					<table class="heat">
+					<table class="heat" class:heat--dots={a.span > 6}>
 						<thead>
 							<tr>
-								<th class="heat__cat" scope="col">Category</th>
-								{#each a.months as m, i (m)}<th scope="col">{month(m, 'abbr')}{#if m.endsWith('-01') || i === 0}<br />{m.slice(2, 4)}{/if}</th>{/each}
-								<th scope="col">Over</th>
+								<th class="heat__cat" scope="col"><span class="sr-only">Category</span></th>
+								{#each a.months as m, i (m)}
+									<th scope="col" title={month(m)}>
+										<span class="heat__m">{month(m, 'abbr')}{#if m.endsWith('-01') || i === 0}<span class="heat__y">{m.slice(2, 4)}</span>{/if}</span>
+										<span class="heat__i" aria-hidden="true">{month(m, 'abbr').slice(0, 1)}</span>
+									</th>
+								{/each}
+								<th class="heat__sum" scope="col">Over</th>
 							</tr>
 						</thead>
 						<tbody>
@@ -187,16 +195,16 @@
 									<td class="heat__cat"><a href="/categories/{t.category.id}">{t.category.name}</a></td>
 									{#each t.cells as c (c.month)}
 										<td class="t-{c.tone}" class:is-partial={c.partial} title={cellTitle(c)}>
-											<a href="/history{query({ category: t.category.id, month: c.month })}">{c.percent !== null ? `${c.percent}%` : c.spent ? money(c.spent) : '–'}</a>
+											<a href="/history{query({ category: t.category.id, month: c.month })}" aria-label={cellTitle(c)}><span class="heat__v">{c.percent !== null ? `${c.percent}%` : c.spent ? money(c.spent) : '–'}</span></a>
 										</td>
 									{/each}
 									<td class="heat__sum" class:over-text={t.consistently_over}>{t.months_over}/{t.months_counted}</td>
 								</tr>
 							{/each}
-							<tr>
+							<tr class="heat__all">
 								<td class="heat__cat">All budgets</td>
 								{#each a.totals as c (c.month)}
-									<td class="t-{c.tone}" class:is-partial={c.partial} title={cellTitle(c)}>{c.percent !== null ? `${c.percent}%` : '–'}</td>
+									<td class="t-{c.tone}" class:is-partial={c.partial} title={cellTitle(c)}><span class="heat__v">{c.percent !== null ? `${c.percent}%` : '–'}</span></td>
 								{/each}
 								<td class="heat__sum">{a.months_over}/{complete}</td>
 							</tr>
@@ -207,18 +215,21 @@
 
 			{#if a.flows_counted || a.avg_income}
 				<section class="bh-card span-2" aria-labelledby="flow-title">
-					<div class="bh-card__head">
-						<h2 class="bh-card__title section-title" id="flow-title">In and out</h2>
-						<span class="legend"><span class="l-spent">Income</span><span class="l-bark">Spent</span></span>
+					<div class="bh-card__head bh-card__head--wrap">
+						<div class="bh-card__heading">
+							<h2 class="bh-card__title section-title" id="flow-title">Left over</h2>
+							<p class="bh-card__sub">Income less everything spent from budgets and funds, each month.</p>
+						</div>
+						<span class="legend"><span class="l-spent">Left over</span><span class="l-spent-over">Short</span>{#if a.current}<span class="l-running">Running</span>{/if}</span>
 					</div>
-					<div class="kpis" style="margin-bottom:12px">
-						<div class="kpi"><span class="kpi__label">Average income</span><span class="kpi__value in-text"><Money value={a.avg_income} /></span><span class="kpi__sub">a month</span></div>
-						<div class="kpi"><span class="kpi__label">Average spent</span><span class="kpi__value"><Money value={a.avg_out} /></span><span class="kpi__sub">budgets and funds</span></div>
+					<Chart data={charts.net} label="What was left over each month" small />
+					<div class="kpis kpis--sm">
+						<div class="kpi"><span class="kpi__label">Average in</span><span class="kpi__value in-text"><Money value={a.avg_income} /></span></div>
+						<div class="kpi"><span class="kpi__label">Average out</span><span class="kpi__value"><Money value={a.avg_out} /></span></div>
 						<div class="kpi">
-							<span class="kpi__label">Average {a.avg_net < 0 ? 'short' : 'left over'}</span><span class="kpi__value" class:over-text={a.avg_net < 0}><Money value={a.avg_net} /></span><span class="kpi__sub">a month</span>
+							<span class="kpi__label">Average {a.avg_net < 0 ? 'short' : 'left over'}</span><span class="kpi__value" class:over-text={a.avg_net < 0}><Money value={a.avg_net} /></span>
 						</div>
 					</div>
-					<Chart data={charts.inout} label="Income and spending by month" small />
 				</section>
 			{/if}
 

@@ -395,28 +395,20 @@ export function categoryHistory(db: Db, category: Category, endMonth: string, mo
 
 // --- entry helpers --------------------------------------------------------------------------------
 
-/** Active categories, most used in the last `days` first, then budgets before the rest, then by name. */
-export function categoriesForEntry(db: Db, today: string, days = 90): Category[] {
-  const counts = new Map(
-    db
-      .select({ id: transactions.category_id, n: count() })
-      .from(transactions)
-      .where(gte(transactions.date, addDays(today, -days)))
-      .groupBy(transactions.category_id)
-      .all()
-      .map((r) => [r.id, r.n]),
-  );
-  const rank = (c: Category) => [-(counts.get(c.id) ?? 0), c.kind === "budget" ? 0 : 1] as const;
+/** Active categories in a fixed order, so the entry grid never shuffles: budgets, then funds, then income, each in
+ *  their set order (`position`), then by name. */
+export function categoriesForEntry(db: Db): Category[] {
+  const group = { budget: 0, fund: 1, income: 2 } as const;
   return db
     .select()
     .from(categories)
     .where(eq(categories.archived, false))
     .all()
-    .sort((a, b) => rank(a)[0] - rank(b)[0] || rank(a)[1] - rank(b)[1] || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+    .sort((a, b) => group[a.kind] - group[b.kind] || a.position - b.position || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
 }
 
-/** Recent distinct titles with the category and type last used for each, newest first. */
-export function titleSuggestions(db: Db, limit = 300): { t: string; c: number; y: Type }[] {
+/** Recent distinct titles with the category, type and amount last used for each, newest first. */
+export function titleSuggestions(db: Db, limit = 300): { t: string; c: number; y: Type; a: number }[] {
   const latest = db
     .select({ id: max(transactions.id) })
     .from(transactions)
@@ -427,12 +419,12 @@ export function titleSuggestions(db: Db, limit = 300): { t: string; c: number; y
     .map((r) => r.id!);
   if (!latest.length) return [];
   const rows = db
-    .select({ id: transactions.id, t: transactions.title, c: transactions.category_id, y: transactions.type })
+    .select({ id: transactions.id, t: transactions.title, c: transactions.category_id, y: transactions.type, a: transactions.amount })
     .from(transactions)
     .where(inArray(transactions.id, latest))
     .orderBy(desc(transactions.id))
     .all();
-  return rows.map(({ t, c, y }) => ({ t, c, y }));
+  return rows.map(({ t, c, y, a }) => ({ t, c, y, a }));
 }
 
 // --- recurring ------------------------------------------------------------------------------------
