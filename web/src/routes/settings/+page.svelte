@@ -4,8 +4,9 @@
 	import CategoryTile from '#lib/components/CategoryTile.svelte';
 	import { Habitat } from 'warren/burrow';
 	import Icon from '#lib/components/Icon.svelte';
+	import Fact from '#lib/components/Fact.svelte';
 	import Skeleton from '#lib/components/Skeleton.svelte';
-	import { money } from '#lib/format.ts';
+	import { money, signedMoney } from '#lib/format.ts';
 	import { smoothDetails } from '#lib/motion.svelte.ts';
 	import { session, toasts } from '#lib/state.svelte.ts';
 	import { setTheme, themeChoice, type ThemeChoice } from '#lib/theme.ts';
@@ -99,7 +100,7 @@
 			{#each funds as c (c.id)}
 				<a class="setting wn-press" href="/categories/{c.id}">
 					<CategoryTile category={c} />
-					<span class="setting__text"><span class="setting__title">{c.name}</span><span class="bh-tags"><span class="bh-tag bh-tag--in">+{money(c.amount)} a month</span></span></span>
+					<span class="setting__text"><span class="setting__title">{c.name}</span><span class="bh-tags"><Fact icon="repeat" value={signedMoney(c.amount, 'income')} tone="in" after="a month" /></span></span>
 					<span class="bh-row__end"><span class="setting__value" class:over-text={(c.balance ?? 0) < 0}>{money(c.balance)}</span><span class="bh-row__detail">saved</span></span>
 					<Icon name="chevron-right" size={20} />
 				</a>

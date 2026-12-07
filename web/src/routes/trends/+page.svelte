@@ -6,11 +6,12 @@
 	import Empty from '#lib/components/Empty.svelte';
 	import { Habitat } from 'warren/burrow';
 	import Icon from '#lib/components/Icon.svelte';
+	import Fact from '#lib/components/Fact.svelte';
 	import Skeleton from '#lib/components/Skeleton.svelte';
 	import CategoryGlyph from '#lib/components/CategoryGlyph.svelte';
 	import Ring from '#lib/components/Ring.svelte';
 	import Money from '#lib/components/Money.svelte';
-	import { money, month } from '#lib/format.ts';
+	import { money, month, signedMoney } from '#lib/format.ts';
 	import { settle } from '#lib/motion.svelte.ts';
 	import type { Cell, FundTrend, Trends } from '#lib/types.ts';
 
@@ -241,8 +242,8 @@
 								<span class="fund-card__balance" class:over-text={f.balance_now < 0}><Money value={f.balance_now} /></span>
 							</div>
 							<div class="bh-tags fund-card__tags">
-								<span class="bh-tag"><Icon name="repeat" size={14} />+{money(f.topup_now)}<span class="tag-unit">a month</span></span>
-								<span class="bh-tag" class:bh-tag--over={f.spent_now > f.topup_now}>{#if f.spent_now > 0}{money(f.spent_now)}<span class="tag-unit">spent in {month(a.months.at(-1)!, 'name')}</span>{:else}Nothing spent in {month(a.months.at(-1)!, 'name')}{/if}</span>
+								<Fact icon="repeat" value="+{money(f.topup_now)}" tone="in" after="a month" />
+								{#if f.spent_now > 0}<Fact value={signedMoney(f.spent_now, 'expense')} tone="out" after="in {month(a.months.at(-1)!, 'abbr')}" />{:else}<span class="bh-tag">Nothing spent in {month(a.months.at(-1)!, 'name')}</span>{/if}
 							</div>
 							<Chart data={fundChart(f)} label="What {f.category.name} gained or lost each month, with its three-month average" small />
 							<div class="bh-card__foot">
@@ -250,7 +251,7 @@
 								{#if f.trend_now === 0}
 									<span class="bh-tag">Holding steady</span>
 								{:else}
-									<span class="bh-tag" class:bh-tag--in={f.trend_now > 0} class:bh-tag--over={f.trend_now < 0}><Icon name={f.trend_now > 0 ? 'arrow-up' : 'arrow-down'} size={14} /><span class="tag-unit">{f.trend_now > 0 ? 'Growing' : 'Shrinking'}</span>{money(Math.abs(f.trend_now))}<span class="tag-unit">a month</span></span>
+									<Fact icon={f.trend_now > 0 ? 'arrow-up' : 'arrow-down'} value={signedMoney(Math.abs(f.trend_now), f.trend_now > 0 ? 'income' : 'expense')} tone={f.trend_now > 0 ? 'in' : 'out'} after="a month" />
 								{/if}
 							</div>
 						</section>

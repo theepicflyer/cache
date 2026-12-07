@@ -7,6 +7,7 @@
 	import Empty from '#lib/components/Empty.svelte';
 	import { Habitat } from 'warren/burrow';
 	import Icon from '#lib/components/Icon.svelte';
+	import Fact from '#lib/components/Fact.svelte';
 	import Money from '#lib/components/Money.svelte';
 	import Ring from '#lib/components/Ring.svelte';
 	import Skeleton from '#lib/components/Skeleton.svelte';
@@ -116,9 +117,9 @@
 									<span class="fund-row__text">
 										<span class="fund-row__name">{f.category.name}</span>
 										{#if t !== null && f.category.target}
-											<span class="bh-tag" class:bh-tag--in={t >= 1}>{#if t >= 1}<span class="tag-unit">Reached</span>{money(f.category.target)}{:else}{Math.floor(t * 100)}%<span class="tag-unit">of {money(f.category.target)}</span>{/if}</span>
+											{#if t >= 1}<Fact before="Reached" value={money(f.category.target)} tone="in" />{:else}<Fact value="{Math.floor(t * 100)}%" after="of {money(f.category.target)}" />{/if}
 										{:else if f.topup}
-											<span class="bh-tag"><Icon name="repeat" size={14} />+{money(f.topup)}<span class="tag-unit">a month</span></span>
+											<Fact icon="repeat" value="+{money(f.topup)}" tone="in" after="a month" />
 										{/if}
 									</span>
 									<span class="fund-row__balance" class:over-text={f.balance < 0}><Money value={f.balance} /></span>

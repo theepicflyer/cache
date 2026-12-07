@@ -9,10 +9,11 @@
 	import Empty from '#lib/components/Empty.svelte';
 	import { Habitat, Trace } from 'warren/burrow';
 	import Icon from '#lib/components/Icon.svelte';
+	import Fact from '#lib/components/Fact.svelte';
 	import Ring from '#lib/components/Ring.svelte';
 	import Skeleton from '#lib/components/Skeleton.svelte';
 	import TransactionRow from '#lib/components/TransactionRow.svelte';
-	import { money, month } from '#lib/format.ts';
+	import { money, month, signedMoney } from '#lib/format.ts';
 	import { fullBy, progress } from '#lib/funds.ts';
 	import { entry } from '#lib/state.svelte.ts';
 	import type { CategoryDetail, Kind } from '#lib/types.ts';
@@ -61,16 +62,16 @@
 			{#if cat.archived}<span class="bh-tag">Archived</span>{/if}
 			{#if cat.kind === 'income'}
 				{#if data.received_now}
-					<span class="bh-tag bh-tag--in">{money(data.received_now)} this month</span>
+					<Fact value={signedMoney(data.received_now, 'income')} tone="in" after="this month" />
 				{:else if data.received_last}
-					<span class="bh-tag">{money(data.received_last)} last month</span>
+					<Fact value={signedMoney(data.received_last, 'income')} tone="in" after="last month" />
 				{:else}
 					<span class="bh-tag">Nothing yet this month</span>
 				{/if}
 			{:else if cat.kind === 'fund'}
-				<span class="bh-tag bh-tag--in">+{money(data.amount_now)} a month</span>
+				<Fact icon="repeat" value={signedMoney(data.amount_now, 'income')} tone="in" after="a month" />
 			{:else}
-				<span class="bh-tag">{money(data.amount_now)} a month</span>
+				<Fact value={money(data.amount_now)} after="a month" />
 			{/if}
 		</div>
 	</Habitat>
@@ -91,7 +92,7 @@
 						<span class="fund-now__balance" class:over-text={balance < 0}>{money(balance)}</span>
 						<span class="fund-now__sub">{target ? `of ${money(target)}` : 'No target set'}</span>
 					</span>
-					{#if target}<span class="bh-tag bh-tag--lg" class:bh-tag--in={full === 'reached'}>{Math.round(progress(balance, target) * 100)}%</span>{/if}
+					{#if target}<Fact value="{Math.round(progress(balance, target) * 100)}%" tone={full === 'reached' ? 'in' : undefined} large />{/if}
 				</div>
 				{#if full}
 					<div class="bh-card__foot">

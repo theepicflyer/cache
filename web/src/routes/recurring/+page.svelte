@@ -4,8 +4,9 @@
 	import Empty from '#lib/components/Empty.svelte';
 	import { Habitat } from 'warren/burrow';
 	import Icon from '#lib/components/Icon.svelte';
+	import Fact from '#lib/components/Fact.svelte';
 	import Skeleton from '#lib/components/Skeleton.svelte';
-	import { day, money, signedMoney } from '#lib/format.ts';
+	import { day, signedMoney } from '#lib/format.ts';
 	import { loaded } from 'warren/web';
 	import type { RecurringList } from '#lib/types.ts';
 
@@ -22,8 +23,8 @@
 		<Back href="/settings" label="Settings" />
 		<h1 class="page-title">Recurring</h1>
 		<div class="bh-facts">
-			<span class="bh-tag">About {money(data.monthly_out)} a month out</span>
-			{#if data.monthly_in}<span class="bh-tag bh-tag--in">{money(data.monthly_in)} a month in</span>{/if}
+			<Fact value={signedMoney(data.monthly_out, 'expense')} tone="out" after="a month" />
+			{#if data.monthly_in}<Fact value={signedMoney(data.monthly_in, 'income')} tone="in" after="a month" />{/if}
 		</div>
 	</Habitat>
 	<div class="stack">
