@@ -229,11 +229,11 @@
 
 			{#if a.funds.length}
 				<!-- each fund a card of its own inside Funds: what it holds, what goes in each month, what went out this month, and where it is heading -->
-				<section class="bh-card group span-2" aria-labelledby="funds-title">
+				<section class="bh-card bh-card--group span-2" aria-labelledby="funds-title">
 					<div class="bh-card__head"><h2 class="bh-card__title section-title" id="funds-title">Funds</h2></div>
-					<div class="group__items group__items--2">
+					<div class="bh-card__items two-up">
 					{#each a.funds as f (f.category.id)}
-						<section class="inner-card fund-card" aria-labelledby="fund-{f.category.id}">
+						<section class="bh-card bh-card--inner fund-card" aria-labelledby="fund-{f.category.id}">
 							<div class="bh-card__head">
 								<a class="fund-card__name wn-press" href="/categories/{f.category.id}">
 									<CategoryTile category={f.category} />

@@ -183,24 +183,24 @@
 					{#if data.filtered}
 						<div class="bh-card results">
 							<span>{data.count} found</span>
-							<span class="flows">
-								{#if data.spent}<span class="over-text">{signedMoney(data.spent, 'expense')}</span>{/if}
-								{#if data.received}<span class="in-text">{signedMoney(data.received, 'income')}</span>{/if}
+							<span class="bh-flows">
+								{#if data.spent}<span class="bh-flows__out">{signedMoney(data.spent, 'expense')}</span>{/if}
+								{#if data.received}<span class="bh-flows__in">{signedMoney(data.received, 'income')}</span>{/if}
 							</span>
 						</div>
 					{/if}
 					{#each weeks as w (w.start)}
 						{@const name = weekName(w.start)}
 						{@const week = flows(w.days.flatMap((d) => d.rows))}
-						<section class="bh-card group" transition:row animate:flip>
+						<section class="bh-card bh-card--group" transition:row animate:flip>
 							<div class="bh-card__head">
 								<h2 class="bh-card__title">{name ?? weekRange(w.start)}</h2>
 								{#if name}<span class="bh-when"><Icon name="calendar" size={14} />{weekRange(w.start)}</span>{/if}
 							</div>
-							<div class="group__items">
+							<div class="bh-card__items">
 								{#each w.days as d (d.date)}
 									{@const total = dayTotal(d.rows)}
-									<div class="inner-card" transition:row animate:flip>
+									<div class="bh-card bh-card--inner day-card" transition:row animate:flip>
 										<h3 class="day">
 											<Icon name="calendar" size={16} />{d.date === data.today ? 'Today' : day(d.date)}
 											<span class="day__total" class:in-text={total > 0}>{total > 0 ? `+${money(total)}` : money(total)}</span>
@@ -211,9 +211,9 @@
 							</div>
 							<div class="bh-card__foot">
 								<span>The week</span>
-								<span class="flows">
-									{#if week.out}<span class="over-text">{signedMoney(week.out, 'expense')}</span>{/if}
-									{#if week.in}<span class="in-text">{signedMoney(week.in, 'income')}</span>{/if}
+								<span class="bh-flows">
+									{#if week.out}<span class="bh-flows__out">{signedMoney(week.out, 'expense')}</span>{/if}
+									{#if week.in}<span class="bh-flows__in">{signedMoney(week.in, 'income')}</span>{/if}
 								</span>
 							</div>
 						</section>
