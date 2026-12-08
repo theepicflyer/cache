@@ -15,7 +15,7 @@
 	<span class="spend__text">
 		<span class="spend__title">{txn.title}</span>
 		<span class="spend__sub">
-			<span>{txn.category.name}</span>
+			<span class="cat-pill">{txn.category.name}</span>
 			{#if txn.counts_elsewhere}<span class="bh-tag bh-tag--note">for {month(txn.month, 'short')}</span>{/if}
 			{#if txn.recurring_id}<Icon name="repeat" size={14} label="Recurring" />{/if}
 			{#if txn.note}<Icon name="note" size={14} label="Has a note" />{/if}

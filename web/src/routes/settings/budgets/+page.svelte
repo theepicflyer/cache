@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { ApiError, changes, loaded, put, query } from 'warren/web';
+	import { ApiError, changes, haptic, loaded, put, query } from 'warren/web';
+	import Back from '#lib/components/Back.svelte';
 	import CategoryTile from '#lib/components/CategoryTile.svelte';
 	import { Habitat } from 'warren/burrow';
 	import Skeleton from '#lib/components/Skeleton.svelte';
@@ -33,6 +34,7 @@
 		saving = true;
 		try {
 			const res = await put<Saved>('/api/budgets', { from_month: data.from_month, amounts });
+			haptic('success');
 			toasts.show(res.toast);
 			changes.changed();
 			await goto('/settings');
@@ -48,7 +50,7 @@
 <svelte:head><title>Edit amounts · Cache</title></svelte:head>
 
 <Habitat class="bh-habitat--page" bounce kind="river" mood="busy">
-	<span class="bh-habitat__eyebrow"><a href="/settings" style="color:inherit">Settings</a></span>
+	<Back href="/settings" label="Settings" />
 	<h1 class="page-title">Monthly amounts</h1>
 	<p class="bh-habitat__sub">Budgets and fund top-ups</p>
 </Habitat>
@@ -56,13 +58,16 @@
 {#if !data}
 	<Skeleton habitat={false} cards={[480]} />
 {:else}
-	<form class="bh-card form-grid" onsubmit={save} novalidate>
+	<form class="bh-card form-grid amounts-form" onsubmit={save} novalidate>
+		<div class="bh-card__heading">
+			<h2 class="bh-card__title section-title">Amounts</h2>
+			<p class="bh-card__sub">Changes apply from the month you pick on. Earlier months keep the amounts they had, so past trends don't move.</p>
+		</div>
 		<div class="field">
 			<label for="from_month">Apply from</label>
 			<select class="select" id="from_month" name="from_month" value={data.from_month} onchange={(e) => pickMonth(e.currentTarget.value)}>
 				{#each data.month_choices as m (m)}<option value={m}>{month(m)}</option>{/each}
 			</select>
-			<span class="field__hint">Changes apply from this month on. Earlier months keep the amounts they had, so past trends don't move.</span>
 		</div>
 		<div class="amount-rows">
 			{#each data.rows as r (r.category.id)}
@@ -80,9 +85,10 @@
 				</label>
 			{/each}
 		</div>
-		<div class="actions actions--end">
-			<a class="bh-btn bh-btn--ghost wn-press" href="/settings">Cancel</a>
+		<!-- Save stays in reach: the tray sticks above the bottom nav while the rows scroll under it. -->
+		<div class="bh-card__tray save-bar">
 			<button class="bh-btn bh-btn--primary wn-press" type="submit" disabled={saving}>Save amounts</button>
+			<a class="bh-btn bh-btn--ghost wn-press" href="/settings">Cancel</a>
 		</div>
 	</form>
 {/if}

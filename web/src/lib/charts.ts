@@ -7,12 +7,14 @@ import type { Chart as ChartJs, ChartConfiguration } from 'chart.js';
 export type ChartData =
 	/** Bars: spent (tomato when over, faded while the month is running). Dashed line: budget. */
 	| { kind: 'budget'; labels: string[]; budget: number[]; spent: number[]; partial?: boolean[] }
-	/** One line per fund: its balance. */
-	| { kind: 'funds'; labels: string[]; funds: { name: string; values: number[] }[] }
 	/** One fund: balance as an area, spending as bars. */
 	| { kind: 'fund'; labels: string[]; balance: number[]; spent: number[] }
 	/** Income against everything spent, faded while the month is running. */
 	| { kind: 'inout'; labels: string[]; income: number[]; out: number[]; partial?: boolean[] }
+	/** What was left over each month (income less everything spent): mint, tomato when short, faded while running. */
+	| { kind: 'net'; labels: string[]; net: number[]; partial?: boolean[] }
+	/** A fund's months: what each added (bars, sky) or took away (tomato), and the three-month average (line). */
+	| { kind: 'fundnet'; labels: string[]; net: number[]; trend: number[]; partial?: boolean[] }
 	/** Money received in an income category. */
 	| { kind: 'income'; labels: string[]; received: number[] };
 
@@ -38,7 +40,8 @@ const alpha = (hex: string, a: number) => {
 const dollars = (cents: number[]) => cents.map((c) => c / 100);
 const money = (v: unknown) => `${Number(v) < 0 ? '−' : ''}$${Math.abs(Number(v)).toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
 
-const xAxis = { grid: { display: false } };
+/** Month labels stay level; Chart.js skips some when they would crowd. */
+const xAxis = { grid: { display: false }, ticks: { maxRotation: 0, autoSkip: true, autoSkipPadding: 8 } };
 const yAxis = (beginAtZero = true) => ({ beginAtZero, ticks: { callback: money } });
 const labelled = { callbacks: { label: (ctx: { dataset: { label?: string }; parsed: { y: number | null } }) => `${ctx.dataset.label}: ${money(ctx.parsed.y)}` } };
 const byIndex = { mode: 'index', intersect: false } as const;
@@ -66,17 +69,6 @@ function build(data: ChartData, c: Colors): ChartConfiguration {
 				options: { interaction: byIndex, scales: { y: yAxis(), x: xAxis }, plugins: { legend: { display: false }, tooltip: labelled } }
 			} as ChartConfiguration;
 		}
-		case 'funds': {
-			const series = [c.mint, c.sky, c.sunny, c.tomato, c.bark, c.muted];
-			return {
-				type: 'line',
-				data: {
-					labels: data.labels,
-					datasets: data.funds.map((f, i) => ({ label: f.name, data: dollars(f.values), borderColor: series[i % series.length], backgroundColor: series[i % series.length], pointRadius: 0, tension: 0.25 }))
-				},
-				options: { interaction: byIndex, scales: { y: yAxis(false), x: xAxis }, plugins: { tooltip: labelled } }
-			} as ChartConfiguration;
-		}
 		case 'fund':
 			return {
 				type: 'bar',
@@ -98,6 +90,31 @@ function build(data: ChartData, c: Colors): ChartConfiguration {
 					datasets: [
 						{ label: 'Income', data: dollars(data.income), backgroundColor: data.income.map((_, i) => alpha(c.mint, partial[i] ? 0.45 : 1)) },
 						{ label: 'Spent', data: dollars(data.out), backgroundColor: data.out.map((_, i) => alpha(c.bark, partial[i] ? 0.45 : 1)) }
+					]
+				},
+				options: { interaction: byIndex, scales: { y: yAxis(), x: xAxis }, plugins: { legend: { display: false }, tooltip: labelled } }
+			} as ChartConfiguration;
+		}
+		case 'net': {
+			const partial = data.partial ?? [];
+			return {
+				type: 'bar',
+				data: {
+					labels: data.labels,
+					datasets: [{ label: 'Left over', data: dollars(data.net), backgroundColor: data.net.map((n, i) => alpha(n < 0 ? c.tomato : c.mint, partial[i] ? 0.45 : 1)) }]
+				},
+				options: { scales: { y: yAxis(), x: xAxis }, plugins: { legend: { display: false }, tooltip: labelled } }
+			} as ChartConfiguration;
+		}
+		case 'fundnet': {
+			const partial = data.partial ?? [];
+			return {
+				type: 'bar',
+				data: {
+					labels: data.labels,
+					datasets: [
+						{ type: 'line', label: '3-month average', data: dollars(data.trend), borderColor: c.ink, backgroundColor: c.ink, borderWidth: 2, pointRadius: 0, tension: 0.3, order: 0 },
+						{ label: 'Added', data: dollars(data.net), order: 1, backgroundColor: data.net.map((n, i) => alpha(n < 0 ? c.tomato : c.sky, partial[i] ? 0.45 : 1)) }
 					]
 				},
 				options: { interaction: byIndex, scales: { y: yAxis(), x: xAxis }, plugins: { legend: { display: false }, tooltip: labelled } }

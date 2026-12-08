@@ -9,11 +9,10 @@
 	import { goto, pushState } from '$app/navigation';
 	import { ApiError, changes, del, dragToDismiss, fade, get, haptic, patch, post, sheet } from 'warren/web';
 	import { calendarDays, daysAgo, localToday, shortDate, weekday } from '#lib/entry/dates.ts';
-	import { addDays, addMonths, month as monthText, monthOf, signedMoney } from '#lib/format.ts';
+	import { addDays, addMonths, day, month as monthText, monthOf, signedMoney } from '#lib/format.ts';
 	import { entry, toasts } from '#lib/state.svelte.ts';
 	import type { Category, EntryData, Saved, Txn, TxnType, Unit } from '#lib/types.ts';
 	import { flushSync, onMount, tick, untrack } from 'svelte';
-	import CategoryIcon from './CategoryIcon.svelte';
 	import CategoryTile from './CategoryTile.svelte';
 	import Icon from './Icon.svelte';
 
@@ -154,7 +153,9 @@
 
 	// ---------- category: income first (then the budgets and funds it can be money back to)
 	const incomeCats = $derived((data?.cats ?? []).filter((c) => c.kind === 'income'));
-	const otherCats = $derived((data?.cats ?? []).filter((c) => c.kind !== 'income'));
+	// The server sends them in a fixed order (budgets, funds, income, each in their set order), so the grid never shuffles.
+	const budgetCats = $derived((data?.cats ?? []).filter((c) => c.kind === 'budget'));
+	const fundCats = $derived((data?.cats ?? []).filter((c) => c.kind === 'fund'));
 	function pickCategory(c: Category) {
 		haptic('select');
 		s.category = c.id;
@@ -171,7 +172,7 @@
 	// The month before the date's (a late bill) and the date's own, oldest on the left like the date row.
 	const nearMonths = $derived([addMonths(monthOf(s.date), -1), monthOf(s.date)]);
 	const otherMonth = $derived(!nearMonths.includes(s.month));
-	const kindLine = $derived(cat ? (cat.kind !== 'income' && income ? `${KIND_LABELS[cat.kind]} · money back` : KIND_LABELS[cat.kind]) : '');
+	const kindLine = $derived(cat ? (cat.kind !== 'income' && income ? `Money back to this ${cat.kind}` : KIND_LABELS[cat.kind]) : '');
 
 	function pickDate(d: string) {
 		s.date = d;
@@ -484,19 +485,29 @@
 					/>
 					<button type="button" class="bh-btn bh-btn--primary bh-btn--sm wn-press" onclick={titleDone}>Next</button>
 				</div>
-				<p class="entry__hint" hidden={!suggestions.length}>Pick one you used before to skip the category.</p>
-				<ul class="entry__suggest" role="listbox" aria-label="Past titles">
-					{#each suggestions as m (m.t + m.c)}
-						{@const c = cats.get(m.c)}
-						<li>
-							<!-- pointerdown keeps the keyboard from bouncing before the page changes -->
-							<button type="button" onpointerdown={(e) => e.preventDefault()} onclick={() => suggest(m)}>
-								<span>{m.t}</span>
-								<span class="entry__suggest-cat">{#if c?.display_icon}<CategoryIcon name={c.display_icon} size={18} />{/if}{c?.name ?? ''}</span>
-							</button>
-						</li>
-					{/each}
-				</ul>
+				<!-- Past titles, in a card of their own: a tap fills the category and goes to the review. -->
+				<section class="entry__used" hidden={!suggestions.length} aria-labelledby="entry-used">
+					<header class="entry__used-head"><p class="entry__used-title" id="entry-used">Used before</p></header>
+					<ul class="entry__suggest" role="listbox" aria-labelledby="entry-used">
+						{#each suggestions as m (m.t + m.c)}
+							{@const c = cats.get(m.c)}
+							<li>
+								<!-- the same row as everywhere else; pointerdown keeps the keyboard from bouncing before the page changes -->
+								<button type="button" class="spend" onpointerdown={(e) => e.preventDefault()} onclick={() => suggest(m)}>
+									{#if c}<CategoryTile category={c} />{/if}
+									<span class="spend__text">
+										<span class="spend__title">{m.t}</span>
+										{#if c}<span class="spend__sub"><span class="cat-pill">{c.name}</span></span>{/if}
+									</span>
+									<span class="bh-row__end">
+										<span class="spend__amount" class:is-in={m.y === 'income'}>{signedMoney(m.a, m.y || 'expense')}</span>
+										<span class="bh-when"><Icon name="calendar" size={14} />{day(m.d)}</span>
+									</span>
+								</button>
+							</li>
+						{/each}
+					</ul>
+				</section>
 			</div>
 
 			<!-- 3. Category -->
@@ -515,9 +526,11 @@
 						{/snippet}
 						{#if income}
 							{#each incomeCats as c (c.id)}{@render catButton(c)}{/each}
-							{#if incomeCats.length}<p class="entry__label">Money back to</p>{/if}
 						{/if}
-						{#each otherCats as c (c.id)}{@render catButton(c)}{/each}
+						{#if budgetCats.length}<p class="entry__label">{income && incomeCats.length ? 'Money back to a budget' : 'Budgets'}</p>{/if}
+						{#each budgetCats as c (c.id)}{@render catButton(c)}{/each}
+						{#if fundCats.length}<p class="entry__label">{income && incomeCats.length ? 'Money back to a fund' : 'Funds'}</p>{/if}
+						{#each fundCats as c (c.id)}{@render catButton(c)}{/each}
 					</div>
 				</div>
 			</div>
@@ -526,8 +539,12 @@
 			<div class="entry__page" hidden={page !== 'review'} bind:this={pageEls.review}>
 				<div class="entry__scroll">
 					<div class="entry__hero">
-						<button type="button" class="entry__hero-amount num" class:in-text={income} onclick={() => go('amount')}>{signedMoney(amountCents, s.type)}</button>
-						<button type="button" class="entry__hero-title" class:muted={!s.title} onclick={() => go('title')}>{s.title || cat?.name || 'Add a title'}</button>
+						<button type="button" class="entry__hero-amount num" class:in-text={income} onclick={() => go('amount')} aria-label="Change the amount, {signedMoney(amountCents, s.type)}"
+							>{signedMoney(amountCents, s.type)}<span class="entry__hero-edit" aria-hidden="true"><Icon name="pencil" size={16} /></span></button
+						>
+						<button type="button" class="entry__hero-title" class:muted={!s.title} onclick={() => go('title')}
+							>{s.title || cat?.name || 'Add a title'}<span class="entry__hero-edit" aria-hidden="true"><Icon name="pencil" size={14} /></span></button
+						>
 						<button type="button" class="entry__hero-cat" class:is-missing={!cat} onclick={() => go('category')}>
 							{#if cat}<span class="entry__hero-tile"><CategoryTile category={cat} /></span>{/if}
 							<span class="grow"><span class="entry__hero-cat-name">{cat ? cat.name : 'Pick a category'}</span><span class="entry__hero-cat-kind">{kindLine}</span></span>
@@ -535,42 +552,45 @@
 						</button>
 					</div>
 
-					<div class="entry__field">
-						<p class="entry__label"><Icon name="calendar" size={18} /> Date</p>
-						<!-- Older on the left, today on the right; "Other" shows any other picked date. -->
-						<div class="entry__seg" role="radiogroup" aria-label="Date">
-							<button type="button" class="entry__seg-opt wn-press" class:is-on={otherDate} role="radio" aria-checked={otherDate} onclick={() => go('date')}>
-								{#if otherDate}{shortDate(s.date, today)}{:else}<Icon name="calendar" size={16} /><span>Other</span>{/if}
-							</button>
-							{@render seg(ago === 2, () => pickDate(dayAgo(2)), weekday(dayAgo(2), 'short'))}
-							{@render seg(ago === 1, () => pickDate(dayAgo(1)), 'Yesterday')}
-							{@render seg(ago === 0, () => pickDate(dayAgo(0)), 'Today')}
-						</div>
-					</div>
-
-					<div class="entry__field">
-						<p class="entry__label"><Icon name="chart" size={18} /> Counts toward</p>
-						<div class="entry__seg entry__seg--3" role="radiogroup" aria-label="Counts toward">
-							{@render seg(otherMonth, () => go('month'), otherMonth ? monthLabel(s.month) : 'Other')}
-							{#each nearMonths as m (m)}{@render seg(m === s.month, () => pickMonth(m, false), monthLabel(m))}{/each}
-						</div>
-					</div>
-
-					{#if !s.id}
+					<section class="entry__details" aria-labelledby="entry-details">
+						<p class="entry__details-head" id="entry-details">Details</p>
 						<div class="entry__field">
-							<p class="entry__label"><Icon name="repeat" size={18} /> Repeat</p>
-							<div class="entry__seg" role="radiogroup" aria-label="Repeat">
-								{#each [['', 'Never'], ['week', 'Weekly'], ['month', 'Monthly'], ['year', 'Yearly']] as const as [value, label] (value)}
-									{@render seg(s.repeat === value, () => (s.repeat = value), label)}
-								{/each}
+							<p class="entry__label"><Icon name="calendar" size={18} /> Date</p>
+							<!-- Older on the left, today on the right; "Other" shows any other picked date. -->
+							<div class="entry__seg" role="radiogroup" aria-label="Date">
+								<button type="button" class="entry__seg-opt wn-press" class:is-on={otherDate} role="radio" aria-checked={otherDate} onclick={() => go('date')}>
+									{#if otherDate}{shortDate(s.date, today)}{:else}<Icon name="calendar" size={16} /><span>Other</span>{/if}
+								</button>
+								{@render seg(ago === 2, () => pickDate(dayAgo(2)), weekday(dayAgo(2), 'short'))}
+								{@render seg(ago === 1, () => pickDate(dayAgo(1)), 'Yesterday')}
+								{@render seg(ago === 0, () => pickDate(dayAgo(0)), 'Today')}
 							</div>
 						</div>
-					{/if}
 
-					<div class="entry__field">
-						<p class="entry__label"><Icon name="note" size={18} /> Note</p>
-						<button type="button" class="entry__notebox" class:is-set={!!s.note.trim()} onclick={() => go('note')}>{s.note.trim() || 'Add a note'}</button>
-					</div>
+						<div class="entry__field">
+							<p class="entry__label"><Icon name="chart" size={18} /> Counts toward</p>
+							<div class="entry__seg entry__seg--3" role="radiogroup" aria-label="Counts toward">
+								{@render seg(otherMonth, () => go('month'), otherMonth ? monthLabel(s.month) : 'Other')}
+								{#each nearMonths as m (m)}{@render seg(m === s.month, () => pickMonth(m, false), monthLabel(m))}{/each}
+							</div>
+						</div>
+
+						{#if !s.id}
+							<div class="entry__field">
+								<p class="entry__label"><Icon name="repeat" size={18} /> Repeat</p>
+								<div class="entry__seg" role="radiogroup" aria-label="Repeat">
+									{#each [['', 'Never'], ['week', 'Weekly'], ['month', 'Monthly'], ['year', 'Yearly']] as const as [value, label] (value)}
+										{@render seg(s.repeat === value, () => (s.repeat = value), label)}
+									{/each}
+								</div>
+							</div>
+						{/if}
+
+						<div class="entry__field">
+							<p class="entry__label"><Icon name="note" size={18} /> Note</p>
+							<button type="button" class="entry__notebox" class:is-set={!!s.note.trim()} onclick={() => go('note')}>{s.note.trim() || 'Add a note'}</button>
+						</div>
+					</section>
 
 					{#if s.recurring}
 						<p class="note">

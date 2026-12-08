@@ -15,14 +15,23 @@
 
 	/** Fields the form shows its own message under; any other message goes above the form. */
 	export const FIELDS = ['name', 'icon', 'amount', 'opening_balance', 'target'];
+
+	const KINDS: { kind: Kind; name: string }[] = [
+		{ kind: 'budget', name: 'Budget' },
+		{ kind: 'fund', name: 'Fund' },
+		{ kind: 'income', name: 'Income' }
+	];
 </script>
 
 <script lang="ts">
+	import { smoothDetails } from '#lib/motion.svelte.ts';
+	import Icon from './Icon.svelte';
 	import IconPicker from './IconPicker.svelte';
 
 	/**
-	 * The fields shared by the new-category form and a category page's Edit card. Put it inside a
-	 * `<form>`: the income kind hides the amount fields with a `form:has(...)` rule in layout.css.
+	 * The fields shared by the new-category form and a category's edit page. Put it inside a `<form>`.
+	 * Only the fields that apply to the kind show: income has no monthly amount, and only a fund has an
+	 * opening balance and a target. Editing, the kind is out of the way under "Change kind" at the end.
 	 * `errors` are the per-field messages of a refused save.
 	 */
 	let { values = $bindable(), errors = {}, editing = false }: { values: CategoryValues; errors?: Record<string, string>; editing?: boolean } = $props();
@@ -33,45 +42,55 @@
 	);
 </script>
 
+{#snippet kindField()}
+	<div class="field">
+		<span class="field__label" id="kind-label">Kind</span>
+		<div class="bh-seg" role="radiogroup" aria-labelledby="kind-label">
+			{#each KINDS as k (k.kind)}
+				<label><input type="radio" name="kind" value={k.kind} bind:group={values.kind} /><span class="bh-seg__opt">{k.name}</span></label>
+			{/each}
+		</div>
+	</div>
+{/snippet}
+
 {#if other.length}<p class="form-error">{other.join(' ')}</p>{/if}
 <div class="field" class:has-error={errors.name}>
 	<label for="id_name">Name</label>
 	<input class="input" id="id_name" name="name" bind:value={values.name} maxlength="80" required />
 	{#if errors.name}<span class="field__error">{errors.name}</span>{/if}
 </div>
-<div class="field">
-	<span class="field__label">Kind</span>
-	<div class="bh-seg" role="radiogroup">
-		<label><input type="radio" name="kind" value="budget" bind:group={values.kind} /><span class="bh-seg__opt">Budget</span></label>
-		<label><input type="radio" name="kind" value="fund" bind:group={values.kind} /><span class="bh-seg__opt">Sinking fund</span></label>
-		<label><input type="radio" name="kind" value="income" bind:group={values.kind} /><span class="bh-seg__opt">Income</span></label>
-	</div>
-	<span class="field__hint"
-		>A budget is what you plan to spend each month. A fund saves a set amount every month and you spend from what has built up. Income is money coming in, such as pay.</span
-	>
-</div>
+{#if !editing}{@render kindField()}{/if}
 <IconPicker bind:value={values.icon} name={values.name} kind={values.kind} error={errors.icon} />
-<div class="form-grid form-grid--2 budget-only">
-	<div class="field" class:has-error={errors.amount}>
-		<label for="id_amount">Monthly budget or top-up</label>
-		<span class="input input--affix">$<input id="id_amount" name="amount" inputmode="decimal" bind:value={values.amount} placeholder="0.00" /></span>
-		{#if errors.amount}<span class="field__error">{errors.amount}</span>{/if}
+{#if values.kind !== 'income'}
+	<div class="form-grid form-grid--2">
+		<div class="field" class:has-error={errors.amount}>
+			<label for="id_amount">{values.kind === 'fund' ? 'Monthly top-up' : 'Monthly budget'}</label>
+			<span class="input input--affix">$<input id="id_amount" name="amount" inputmode="decimal" bind:value={values.amount} placeholder="0.00" /></span>
+			{#if errors.amount}<span class="field__error">{errors.amount}</span>{/if}
+		</div>
+		<div class="field">
+			<label for="id_from_month">Starting</label>
+			<input class="input" type="month" id="id_from_month" name="from_month" bind:value={values.from_month} />
+			<span class="field__hint">Earlier months keep their amount.</span>
+		</div>
+		{#if values.kind === 'fund'}
+			<div class="field" class:has-error={errors.opening_balance}>
+				<label for="id_opening_balance">Opening balance</label>
+				<span class="input input--affix">$<input id="id_opening_balance" name="opening_balance" inputmode="decimal" bind:value={values.opening_balance} /></span>
+				{#if errors.opening_balance}<span class="field__error">{errors.opening_balance}</span>{/if}
+			</div>
+			<div class="field" class:has-error={errors.target}>
+				<label for="id_target">Target</label>
+				<span class="input input--affix">$<input id="id_target" name="target" inputmode="decimal" bind:value={values.target} placeholder="Optional" /></span>
+				{#if errors.target}<span class="field__error">{errors.target}</span>{/if}
+			</div>
+		{/if}
 	</div>
-	<div class="field">
-		<label for="id_from_month">Starting</label>
-		<input class="input" type="month" id="id_from_month" name="from_month" bind:value={values.from_month} />
-		<span class="field__hint">Earlier months keep their amount.</span>
-	</div>
-	<div class="field" class:has-error={errors.opening_balance}>
-		<label for="id_opening_balance">Fund: opening balance</label>
-		<span class="input input--affix">$<input id="id_opening_balance" name="opening_balance" inputmode="decimal" bind:value={values.opening_balance} /></span>
-		<span class="field__hint">What the fund held before its first top-up.</span>
-		{#if errors.opening_balance}<span class="field__error">{errors.opening_balance}</span>{/if}
-	</div>
-	<div class="field" class:has-error={errors.target}>
-		<label for="id_target">Fund: target</label>
-		<span class="input input--affix">$<input id="id_target" name="target" inputmode="decimal" bind:value={values.target} placeholder="Optional" /></span>
-		{#if errors.target}<span class="field__error">{errors.target}</span>{/if}
-	</div>
-</div>
-{#if editing}<label class="check"><input type="checkbox" name="archived" bind:checked={values.archived} /> Archived (hidden when adding)</label>{/if}
+{/if}
+{#if editing}
+	<label class="check"><input type="checkbox" name="archived" bind:checked={values.archived} /> Archived (hidden when adding)</label>
+	<details class="disclosure disclosure--ruled" {@attach smoothDetails}>
+		<summary>Change kind <Icon name="chevron-down" size={20} /></summary>
+		<div class="disclosure__body">{@render kindField()}</div>
+	</details>
+{/if}

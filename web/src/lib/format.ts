@@ -72,3 +72,19 @@ export function addDays(value: string, n: number): string {
 
 /** "1 day", "3 days". */
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** The Monday that starts a day's week. */
+export function weekStart(value: string): string {
+	const { y, m, d } = parts(value);
+	const weekday = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+	return addDays(value, -((weekday + 6) % 7));
+}
+
+/** A week from its Monday: `23 – 29 Nov` or `30 Nov – 6 Dec`, with the year when it isn't this year. */
+export function weekRange(start: string): string {
+	const a = parts(start);
+	const b = parts(addDays(start, 6));
+	const abbr = (m: number) => MONTHS[m - 1]!.slice(0, 3);
+	const year = b.y === new Date().getFullYear() ? '' : ` ${b.y}`;
+	return a.m === b.m ? `${a.d} – ${b.d} ${abbr(b.m)}${year}` : `${a.d} ${abbr(a.m)} – ${b.d} ${abbr(b.m)}${year}`;
+}

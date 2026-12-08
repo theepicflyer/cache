@@ -9,7 +9,7 @@
 Cache is a shared ledger for a household: everyone signs in and sees the same list of transactions, expenses and income.
 
 * **Fast entry on a phone.** One page at a time, each above the keyboard: amount on a numpad, title (a past title brings its category), category, save. Date, month, note and repeat are optional on the last page.
-* **Income and expenses.** Income categories for pay and the like; money back in a budget or fund counts against what was spent. Home and Trends show what came in, what went out and what was left over.
+* **Income and expenses.** Income categories for pay and the like; money back in a budget or fund counts against what was spent. Trends shows what came in, what went out and what was left over each month.
 * **Budgets.** Each category has a monthly budget. Changing it applies from a month on, so past months keep the budget they had.
 * **Sinking funds.** A fund grows by a set amount on the 1st of each month and shrinks by what you spend from it. Cache tracks the balance.
 * **Date and month are separate.** A bill paid on 10 June can count toward May.

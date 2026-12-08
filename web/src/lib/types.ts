@@ -147,8 +147,11 @@ export interface CategoryTrend {
 export interface FundTrend {
 	category: Category;
 	balances: { month: string; balance: number }[];
+	flows: { month: string; topup: number; spent: number; net: number; trend: number }[];
 	topup_now: number;
+	spent_now: number;
 	avg_spent: number;
+	trend_now: number;
 	balance_now: number;
 	draining: boolean;
 }
@@ -197,6 +200,8 @@ export interface CategoryDetail {
 	recent: Txn[];
 	balance: number | null;
 	received_now: number | null;
+	/** Income categories: what came in last month. */
+	received_last: number | null;
 	amount_now: number;
 	amounts: MonthlyAmount[];
 	this_month: string;
@@ -220,8 +225,8 @@ export interface RecurringList {
 }
 export interface EntryData {
 	cats: Category[];
-	/** Past titles: text, category id, type. */
-	titles: { t: string; c: number; y: TxnType }[];
+	/** Past titles: text, category id, type and the amount last used. */
+	titles: { t: string; c: number; y: TxnType; a: number; d: string }[];
 	today: string;
 }
 /** What a write returns. */

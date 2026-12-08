@@ -40,7 +40,6 @@
 	const trimmed = $derived(name.trim());
 	const icon = $derived(value === 'letter' ? '' : value || guessIcon(trimmed));
 	const label = $derived(value === 'letter' ? 'First letter' : (value && LABELS.get(value)) || 'Automatic');
-	const hint = $derived(value ? '' : icon ? 'Picked from the name' : 'Nothing fits the name, so it shows the first letter');
 
 	const words = $derived(search.toLowerCase().split(/\s+/).filter(Boolean));
 	const groups = $derived(
@@ -68,7 +67,7 @@
 				{/if}
 			</span>
 		</span>
-		<span class="grow"><span class="setting__title">{label}</span><br /><span class="small muted">{hint}</span></span>
+		<span class="grow setting__title">{label}</span>
 	</div>
 	<details class="icon-picker" bind:open bind:this={picker} {@attach smoothDetails}>
 		<summary class="bh-btn bh-btn--secondary bh-btn--sm wn-press">Choose an icon</summary>

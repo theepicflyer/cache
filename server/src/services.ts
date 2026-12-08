@@ -266,8 +266,17 @@ function categoryTrend(category: Category, cells: Cell[], budget_now: number): C
 export interface FundTrend {
   category: Category;
   balances: { month: string; balance: number }[];
+  /**
+   * Each month's flows: the set top-up, the varying spend (net of money back), what the month added
+   * (`net`, top-up less spend) and the average of `net` over that month and the two before (`trend`).
+   */
+  flows: { month: string; topup: number; spent: number; net: number; trend: number }[];
   topup_now: number;
+  /** Spent from the fund in the span's last month (the running month, unless an earlier span is shown). */
+  spent_now: number;
   avg_spent: number;
+  /** The three-month average of what the fund gained or lost, over the span's last three complete months. */
+  trend_now: number;
   balance_now: number;
   /** Spending more on average than the top-up puts in. */
   draining: boolean;
@@ -329,11 +338,17 @@ export function analysis(db: Db, endMonth: string, months: number, today: string
     const balances = span.map((month) => ({ month, balance: book.fundBalance(category, month) }));
     const topup_now = book.amount(category.id, current);
     const avg_spent = average(finished.map((m) => book.spent(category.id, m)));
+    const net = (m: string) => book.amount(category.id, m) - book.spent(category.id, m);
+    const trend = (m: string) => average([-2, -1, 0].map((k) => net(addMonths(m, k))));
+    const flows = span.map((month) => ({ month, topup: book.amount(category.id, month), spent: book.spent(category.id, month), net: net(month), trend: trend(month) }));
     funds.push({
       category,
       balances,
+      flows,
       topup_now,
+      spent_now: book.spent(category.id, span.at(-1)!),
       avg_spent,
+      trend_now: trend(span.at(-1)! >= current ? addMonths(current, -1) : span.at(-1)!),
       balance_now: balances.at(-1)?.balance ?? category.opening_balance,
       draining: avg_spent > topup_now,
     });
@@ -395,28 +410,20 @@ export function categoryHistory(db: Db, category: Category, endMonth: string, mo
 
 // --- entry helpers --------------------------------------------------------------------------------
 
-/** Active categories, most used in the last `days` first, then budgets before the rest, then by name. */
-export function categoriesForEntry(db: Db, today: string, days = 90): Category[] {
-  const counts = new Map(
-    db
-      .select({ id: transactions.category_id, n: count() })
-      .from(transactions)
-      .where(gte(transactions.date, addDays(today, -days)))
-      .groupBy(transactions.category_id)
-      .all()
-      .map((r) => [r.id, r.n]),
-  );
-  const rank = (c: Category) => [-(counts.get(c.id) ?? 0), c.kind === "budget" ? 0 : 1] as const;
+/** Active categories in a fixed order, so the entry grid never shuffles: budgets, then funds, then income, each in
+ *  their set order (`position`), then by name. */
+export function categoriesForEntry(db: Db): Category[] {
+  const group = { budget: 0, fund: 1, income: 2 } as const;
   return db
     .select()
     .from(categories)
     .where(eq(categories.archived, false))
     .all()
-    .sort((a, b) => rank(a)[0] - rank(b)[0] || rank(a)[1] - rank(b)[1] || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+    .sort((a, b) => group[a.kind] - group[b.kind] || a.position - b.position || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
 }
 
-/** Recent distinct titles with the category and type last used for each, newest first. */
-export function titleSuggestions(db: Db, limit = 300): { t: string; c: number; y: Type }[] {
+/** Recent distinct titles with the category, type and amount last used for each, newest first. */
+export function titleSuggestions(db: Db, limit = 300): { t: string; c: number; y: Type; a: number; d: string }[] {
   const latest = db
     .select({ id: max(transactions.id) })
     .from(transactions)
@@ -427,12 +434,12 @@ export function titleSuggestions(db: Db, limit = 300): { t: string; c: number; y
     .map((r) => r.id!);
   if (!latest.length) return [];
   const rows = db
-    .select({ id: transactions.id, t: transactions.title, c: transactions.category_id, y: transactions.type })
+    .select({ id: transactions.id, t: transactions.title, c: transactions.category_id, y: transactions.type, a: transactions.amount, d: transactions.date })
     .from(transactions)
     .where(inArray(transactions.id, latest))
     .orderBy(desc(transactions.id))
     .all();
-  return rows.map(({ t, c, y }) => ({ t, c, y }));
+  return rows.map(({ t, c, y, a, d }) => ({ t, c, y, a, d }));
 }
 
 // --- recurring ------------------------------------------------------------------------------------
