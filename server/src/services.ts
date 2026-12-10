@@ -486,17 +486,26 @@ export function frequencyLabel(rule: Pick<Recurring, "every" | "unit">): string 
   return `Every ${rule.every} ${rule.unit}s`;
 }
 
+/**
+ * The most entries one rule makes in one run, so a rule that starts long ago fills in over a few
+ * runs instead of in one huge insert. SQLite also caps the values of one statement, so inserts go
+ * in chunks.
+ */
+const MAX_DUE_PER_RUN = 500;
+const INSERT_CHUNK = 50;
+
 /** Create every recurring entry that has fallen due. Safe to call often: each date is made once. */
 export function generateDue(db: Db, today: string): number {
   return db.transaction((tx) => {
     let created = 0;
     const rules = tx.select().from(recurring).where(and(eq(recurring.paused, false), lte(recurring.start_date, today))).all();
     for (const rule of rules) {
-      const dates = datesBetween(rule, rule.last_generated ?? addDays(rule.start_date, -1), today);
+      const dates = datesBetween(rule, rule.last_generated ?? addDays(rule.start_date, -1), today).slice(0, MAX_DUE_PER_RUN);
       if (!dates.length) continue;
-      tx.insert(transactions)
-        .values(
-          dates.map((date) => ({
+      for (let i = 0; i < dates.length; i += INSERT_CHUNK) {
+        tx.insert(transactions)
+          .values(
+            dates.slice(i, i + INSERT_CHUNK).map((date) => ({
             type: rule.type,
             amount: rule.amount,
             title: rule.title,
@@ -507,8 +516,9 @@ export function generateDue(db: Db, today: string): number {
             recurring_id: rule.id,
             created_by: rule.created_by,
           })),
-        )
-        .run();
+          )
+          .run();
+      }
       tx.update(recurring).set({ last_generated: dates.at(-1)! }).where(eq(recurring.id, rule.id)).run();
       created += dates.length;
     }

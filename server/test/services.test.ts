@@ -219,3 +219,22 @@ test("entry helpers: categories in a fixed order, titles with their last categor
     { t: "Coffee", c: a.id, y: "expense", a: 100, d: "2026-03-03" },
   ]);
 });
+
+test("months and days outside 1970–2999 are refused, so month loops always end", async () => {
+  const { isDay, isMonth, monthRange } = await import("../src/months.js");
+  expect([isMonth("9999-12"), isMonth("1"), isMonth("1969-12"), isMonth("2999-12")]).toEqual([false, false, false, true]);
+  expect([isDay("0001-01-01"), isDay("2026-06-10")]).toEqual([false, true]);
+  expect(() => monthRange("1", "2026-06")).toThrow();
+  const { db, category } = testCache();
+  const cat = category("Groceries", "budget", 500);
+  expect(() => ledger.setAmount(db, cat.id, $(10), "1")).toThrow("Pick the month");
+  expect(() => ledger.createCategory(db, { name: "Trips", kind: "fund", amount: $(50), from_month: "1" }, "2026-06-01")).toThrow("Pick the month");
+});
+
+test("recurring: a rule that starts long ago fills in a few hundred entries per run", () => {
+  const { db, category } = testCache();
+  const bills = category("Bills");
+  ledger.createRecurring(db, null, { title: "Coffee", amount: 100, category_id: bills.id, unit: "week", start_date: "1990-01-01" });
+  expect(services.generateDue(db, "2026-06-01")).toBe(500);
+  expect(services.generateDue(db, "2026-06-01")).toBe(500);
+});

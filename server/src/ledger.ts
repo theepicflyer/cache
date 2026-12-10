@@ -68,6 +68,7 @@ export function amountFor(db: Db, categoryId: number, month: string): number {
  */
 export function setAmount(db: Db, categoryId: number, amount: number, fromMonth: string): void {
   if (!Number.isInteger(amount) || amount < 0) throw new DomainError("Enter an amount like 250.");
+  if (!isMonth(fromMonth)) throw new DomainError("Pick the month the amount starts from.");
   db.insert(monthly_amounts)
     .values({ category_id: categoryId, start_month: monthOf(fromMonth), amount })
     .onConflictDoUpdate({ target: [monthly_amounts.category_id, monthly_amounts.start_month], set: { amount } })
