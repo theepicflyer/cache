@@ -27,6 +27,6 @@
 		"#lib/*": "./src/lib/*"
 	},
 	"dependencies": {
-		"warren": "github:theepicflyer/warren#f6793ef22326c9381addbe3d7820523c140168dc"
+		"warren": "github:theepicflyer/warren#c1cdcb48c8280b48eb3a2bbcb2bce85e1655d799"
 	}
 }

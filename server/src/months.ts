@@ -7,8 +7,19 @@ const MONTH = /^(\d{4})-(\d{2})(?:-\d{2})?$/;
 const utc = (day: string) => new Date(`${day}T00:00:00Z`);
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
+/**
+ * Years Cache takes. Months compare as text, so a year past 9999 would sort before its own past
+ * and loops over months would never end; a bounded year also keeps every loop short.
+ */
+export const FIRST_YEAR = 1970;
+export const LAST_YEAR = 2999;
+const inYears = (value: string) => {
+  const y = Number(value.slice(0, 4));
+  return y >= FIRST_YEAR && y <= LAST_YEAR;
+};
+
 export function isDay(value: unknown): value is string {
-  return typeof value === "string" && DAY.test(value) && !Number.isNaN(utc(value).getTime()) && iso(utc(value)) === value;
+  return typeof value === "string" && DAY.test(value) && inYears(value) && !Number.isNaN(utc(value).getTime()) && iso(utc(value)) === value;
 }
 
 /** The month of a day or month string: "2026-06-10" -> "2026-06". */
@@ -19,7 +30,7 @@ export function monthOf(value: string): string {
 export function isMonth(value: unknown): value is string {
   if (typeof value !== "string") return false;
   const m = MONTH.exec(value);
-  return m !== null && Number(m[2]) >= 1 && Number(m[2]) <= 12;
+  return m !== null && inYears(value) && Number(m[2]) >= 1 && Number(m[2]) <= 12;
 }
 
 /** "YYYY-MM" (or "YYYY-MM-DD") to a month; `fallback` when missing or invalid. */
@@ -33,10 +44,13 @@ export function addMonths(month: string, n: number): string {
   return `${String(Math.floor(total / 12)).padStart(4, "0")}-${String((total % 12) + 1).padStart(2, "0")}`;
 }
 
+const MAX_RANGE = (LAST_YEAR - FIRST_YEAR + 1) * 12;
+
 /** Every month from `first` to `last` inclusive. */
 export function monthRange(first: string, last: string): string[] {
+  if (!isMonth(first) || !isMonth(last)) throw new DomainError(`Not a month: ${isMonth(first) ? last : first}`);
   const out: string[] = [];
-  for (let m = monthOf(first); m <= monthOf(last); m = addMonths(m, 1)) out.push(m);
+  for (let m = monthOf(first); m <= monthOf(last) && out.length < MAX_RANGE; m = addMonths(m, 1)) out.push(m);
   return out;
 }
 
