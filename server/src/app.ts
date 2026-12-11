@@ -24,6 +24,8 @@ export function createCache(options: CacheOptions = {}): WarrenApp {
     name: "cache",
     config,
     migrations: MIGRATIONS,
+    // Every change to the ledger, whoever makes it (app, MCP, recurring job), goes to warren_audit.
+    audit: ["categories", "monthly_amounts", "recurring", "transactions"],
     tools: cacheTools(tz, people),
     mcpInstructions: INSTRUCTIONS,
     me: () => ({ today: today(tz), timezone: tz }),

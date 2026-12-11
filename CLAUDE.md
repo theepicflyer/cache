@@ -40,6 +40,7 @@ One shared ledger: every signed-in person sees and edits everything, so no table
 - Budgets and funds answer different questions (did spend stay under budget vs what's saved); keep them visually and semantically apart. Home's ring and "left" are budgets only.
 - `api.ts`: the web app's JSON API under `/api`. Form errors are `400 {ok: false, errors: {field: message}}`; writes return `{ok, toast, ...}`.
 - `tools.ts`: the MCP tools (see `docs/MCP.md`).
+- Audit: every insert, update and delete of the four ledger tables goes to Warren's `warren_audit` with the row before and after, who and how (web, MCP, job, system); `audit` in `app.ts` lists the tables. A new table goes on that list.
 - `importLedger.ts`: one-off import of the Django version's ledger from a psql JSON export (`MIGRATIONS.md`).
 
 ## The web app (`web/`)

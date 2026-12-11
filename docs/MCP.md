@@ -22,7 +22,7 @@ claude mcp add --transport http cache https://cache.example.com/mcp
 
 then run `/mcp` in Claude Code to sign in.
 
-> **Write access.** A connected client can add, edit and **permanently delete** transactions, categories and recurring rules, and change budgets. Nothing it does can be undone from the app. Review what it proposes.
+> **Write access.** A connected client can add, edit and **permanently delete** transactions, categories and recurring rules, and change budgets. Nothing it does can be undone from the app, but every change is in the audit log (`warren_audit`) with the row before and after. Review what it proposes.
 
 ## Tools
 

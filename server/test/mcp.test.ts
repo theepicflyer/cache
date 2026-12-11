@@ -1,5 +1,6 @@
 import net from "node:net";
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { auditLog } from "warren/server";
 import * as ledger from "../src/ledger.js";
 import { today } from "../src/months.js";
 import { testCache } from "./helpers.js";
@@ -196,4 +197,20 @@ test("create, change, pause and delete recurring rules", async () => {
   expect((await call("list_recurring")).recurring.find((r: any) => r.id === id)).toBeUndefined();
   expect((await call("list_transactions", { search: "Phone" })).transactions[0].recurring_id).toBeNull();
   expect((await call("delete_recurring", { id })).error).toContain("no recurring rule");
+});
+
+test("every change is in the audit log with who made it and how", async () => {
+  const cat = (await call("save_category", { name: "Audited", monthly_amount: 10 })).category;
+  const tx = (await call("add_transaction", { amount: 4, title: "Tea", category_id: cat.id })).transaction;
+  await call("delete_transaction", { id: tx.id });
+  const rows = auditLog(cache.db, { table: "transactions", rowId: tx.id }).reverse();
+  expect(rows.map((r) => [r.via, r.detail, r.action])).toEqual([["mcp", "add_transaction", "insert"], ["mcp", "delete_transaction", "delete"]]);
+  expect(rows[1]!.before).toMatchObject({ title: "Tea", amount: 400 });
+  expect(rows[0]!.userId).toBe(cache.user("Alice").id);
+  expect(auditLog(cache.db, { table: "monthly_amounts" })[0]).toMatchObject({ via: "mcp", detail: "save_category", after: { category_id: cat.id, amount: 1000 } });
+
+  // the app's API is the person's, from the web
+  const alice = await cache.as("Alice");
+  const made = await alice.send("POST", "/api/categories", { name: "From the app", kind: "budget", amount: "5" });
+  expect(auditLog(cache.db, { table: "categories", rowId: made.body.category.id })[0]).toMatchObject({ via: "web", detail: "POST /api/categories", action: "insert" });
 });
