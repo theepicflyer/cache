@@ -38,11 +38,12 @@ async function call(name: string, args: unknown = {}): Promise<any> {
   return out.result && !out.result.isError ? JSON.parse(text) : { error: text };
 }
 
-test("the nine tools are listed, with reads marked read-only", async () => {
+test("the tools are listed, with reads marked read-only", async () => {
   const tools = (await rpc("tools/list", {})).result.tools;
   expect(Object.fromEntries(tools.map((t: any) => [t.name, t.annotations.readOnlyHint]))).toEqual({
-    add_transaction: false, delete_transaction: false, get_budget_analysis: true, get_ledger_info: true,
-    get_month_summary: true, list_categories: true, list_recurring: true, list_transactions: true, update_transaction: false,
+    add_transaction: false, delete_category: false, delete_recurring: false, delete_transaction: false, get_budget_analysis: true,
+    get_ledger_info: true, get_month_summary: true, list_categories: true, list_recurring: true, list_transactions: true,
+    save_category: false, save_recurring: false, set_monthly_amounts: false, update_transaction: false,
   });
   const info = await call("get_ledger_info");
   expect(info).toMatchObject({ currency: "$", today: NOW, current_month: MONTH, can_write: true, signed_in_as: { name: "Alice" } });
@@ -135,4 +136,64 @@ test("month summary, analysis and recurring rules", async () => {
   expect(rules[0]).toMatchObject({ title: "Transit bill", amount: "96.40", frequency: "Monthly", counts_toward: "previous month", last_created: NOW, paused: false });
   expect(rules[0].next_date > NOW).toBe(true);
   expect((await call("list_transactions", { search: "transit" })).transactions[0]).toMatchObject({ recurring_id: rules[0].id, created_by: null });
+});
+
+test("create, change and delete categories and their monthly amounts", async () => {
+  const made = await call("save_category", { name: "Pets", monthly_amount: "80" });
+  expect(made).toEqual({ created: true, category: { id: expect.any(Number), name: "Pets", kind: "budget", archived: false, monthly_amount: "80.00" } });
+  const pets = made.category.id;
+  const fund = (await call("save_category", { name: "Car", kind: "fund", monthly_amount: 150, opening_balance: "1000", target: 5000 })).category;
+  expect(fund).toMatchObject({ kind: "fund", monthly_amount: "150.00", balance: "1150.00", target: "5000.00" });
+
+  // a change from a later month leaves this month's amount alone
+  const next = await call("save_category", { id: pets, monthly_amount: 120, from_month: "2999-01" });
+  expect(next.category.monthly_amount).toBe("120.00");
+  expect(ledger.amountFor(cache.db, pets, MONTH)).toBe(8000);
+  expect((await call("save_category", { id: pets, name: "Pet care" })).category.name).toBe("Pet care");
+
+  const bulk = await call("set_monthly_amounts", { amounts: [{ category_id: pets, amount: "90.50" }, { category_id: fund.id, amount: 150 }] });
+  expect([bulk.changed, bulk.categories.map((c: any) => c.monthly_amount)]).toEqual([1, ["90.50", "150.00"]]);
+
+  for (const [tool, args, reason] of [
+    ["save_category", { name: "pet care" }, "already a category called"],
+    ["save_category", { id: pets }, "Nothing to change"],
+    ["save_category", { id: pets, target: 100 }, "Only funds"],
+    ["save_category", { name: "Bonus", kind: "income", monthly_amount: 5 }, "no monthly amount"],
+    ["save_category", { id: pets, monthly_amount: "-5" }, "0 or more"],
+    ["set_monthly_amounts", { amounts: [{ category_id: 9999, amount: 1 }] }, "no category with id 9999"],
+    ["delete_category", { id: 9999 }, "no category with id 9999"],
+  ] as const) {
+    expect((await call(tool, args)).error).toContain(reason);
+  }
+
+  await call("add_transaction", { amount: 20, title: "Vet", category_id: pets });
+  expect(await call("delete_category", { id: pets })).toMatchObject({ result: "archived" });
+  expect(await call("delete_category", { id: fund.id })).toMatchObject({ result: "deleted" });
+  expect((await call("add_transaction", { amount: 5, title: "x", category_id: pets })).error).toContain("archived");
+});
+
+test("create, change, pause and delete recurring rules", async () => {
+  const bills = (await call("save_category", { name: "Bills", monthly_amount: 500 })).category;
+  const pay = (await call("list_categories")).categories.find((c: any) => c.kind === "income");
+
+  expect((await call("save_recurring", { title: "Phone" })).error).toContain("needs title, amount and category_id");
+  const made = await call("save_recurring", { title: "Phone", amount: "30", category_id: bills.id, counts_toward: "previous month" });
+  // starting today, today's entry is made at once
+  expect(made).toMatchObject({ created: 1, rule: { title: "Phone", type: "expense", amount: "30.00", start_date: NOW, counts_toward: "previous month", paused: false } });
+  const id = made.rule.id;
+
+  const changed = await call("save_recurring", { id, amount: 35, every: 3, end_date: "2999-12-31" });
+  expect(changed.rule).toMatchObject({ amount: "35.00", every: 3, frequency: "Every 3 months", end_date: "2999-12-31", title: "Phone" });
+  expect((await call("list_transactions", { search: "Phone" })).transactions[0].amount).toBe("30.00");
+
+  expect((await call("save_recurring", { id, paused: true })).rule.paused).toBe(true);
+  expect((await call("save_recurring", { id, paused: false })).rule.paused).toBe(false);
+  expect((await call("save_recurring", { id, category_id: pay.id })).rule).toMatchObject({ type: "income", category: { kind: "income" } });
+  expect((await call("save_recurring", { id, type: "expense" })).error).toContain("is for income");
+  expect((await call("save_recurring", { id, start_date: "2026-13-01" })).error).toBeDefined();
+
+  expect((await call("delete_recurring", { id })).deleted.id).toBe(id);
+  expect((await call("list_recurring")).recurring.find((r: any) => r.id === id)).toBeUndefined();
+  expect((await call("list_transactions", { search: "Phone" })).transactions[0].recurring_id).toBeNull();
+  expect((await call("delete_recurring", { id })).error).toContain("no recurring rule");
 });
