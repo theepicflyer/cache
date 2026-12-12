@@ -16,7 +16,7 @@ Cache is a shared ledger for a household: everyone signs in and sees the same li
 * **Recurring** expenses and income are added when they fall due, so editing one changes every entry still to come.
 * **Trends** show which categories go over budget month after month, and whether each fund's top-up covers what you spend from it.
 * A phone-first web app in the Burrow design system, with light and dark themes. Sign in with passkeys through [Pocket ID](https://pocket-id.org).
-* An MCP server at `/mcp`, so Claude can read the ledger and log transactions. See [docs/MCP.md](docs/MCP.md).
+* An MCP server at `/mcp`, so Claude can read and change the ledger: transactions, categories, budgets and recurring rules. See [docs/MCP.md](docs/MCP.md).
 
 <p align="center">
   <img src=".github/img/screenshots/home_light.png" alt="Home, light theme" width="49%" /> <img src=".github/img/screenshots/trends_light.png" alt="Trends, light theme" width="49%" />
@@ -77,7 +77,7 @@ To update, run `docker compose pull && docker compose up -d`. If a release needs
 
 ### Connect Claude (optional)
 
-Sign in to Cache in a browser first. Then in claude.ai go to Settings → Connectors → Add custom connector and enter `https://cache.example.com/mcp`. Claude can then read the ledger and add, change and delete transactions. See [docs/MCP.md](docs/MCP.md).
+Sign in to Cache in a browser first. Then in claude.ai go to Settings → Connectors → Add custom connector and enter `https://cache.example.com/mcp`. Claude can then read the ledger and change it as the app can: transactions, categories, monthly amounts and recurring rules. See [docs/MCP.md](docs/MCP.md).
 
 ## For developers
 

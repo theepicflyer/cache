@@ -1,6 +1,7 @@
 /**
- * Cache's tools for MCP clients (Claude on claude.ai): read the household ledger and log expenses
- * and income. They sit on the same services as the app, so agents see the same numbers.
+ * Cache's tools for MCP clients (Claude on claude.ai): read the household ledger and change it as
+ * the app can: transactions, categories, monthly amounts and recurring rules. They sit on the same
+ * services and rules as the app, so agents see the same numbers.
  *
  * The ledger is shared, so there is no per-person filtering: anyone who can sign in can read and
  * write all of it, here as in the app. Mistakes in the input come back as an error the model can
@@ -13,7 +14,7 @@ import { z } from "zod";
 import * as ledger from "./ledger.js";
 import { parseCents, plain } from "./money.js";
 import { monthOf, requireDay, requireMonth, today as todayIn } from "./months.js";
-import { type Category, recurring, transactions, type Transaction, type Type, TYPES } from "./schema.js";
+import { type Category, KINDS, type Recurring, recurring, transactions, type Transaction, type Type, TYPES, UNITS } from "./schema.js";
 import * as services from "./services.js";
 
 export const INSTRUCTIONS =
@@ -26,7 +27,8 @@ export const INSTRUCTIONS =
   "put into a fund. A transaction has a date (when it happened) and a month it " +
   "counts toward (normally the date's month). Call get_ledger_info first for " +
   "today's date and these conventions; look up category ids with list_categories " +
-  "before add_transaction.";
+  "before add_transaction. Categories, their monthly amounts and recurring rules " +
+  "can be changed too (save_category, set_monthly_amounts, save_recurring).";
 
 const MAX_LIMIT = 500;
 const MAX_ANALYSIS_MONTHS = 36;
@@ -43,6 +45,16 @@ function parseAmount(value: unknown): number {
   }
   if (cents <= 0) {
     throw new DomainError('amount must be more than 0. Amounts are always positive: for money back or income, pass the positive amount with type "income".');
+  }
+  return cents;
+}
+
+/** A budget, top-up, opening balance or target: 0 or more, at most 2 decimals. */
+function parseMoney(value: unknown, field: string): number {
+  const text = typeof value === "string" ? value.trim() : value;
+  const cents = typeof text === "string" || typeof text === "number" ? parseCents(text) : null;
+  if (cents === null || cents < 0 || (typeof text === "string" && /[,$\s]/.test(text))) {
+    throw new DomainError(`${field} must be a plain number, 0 or more, with at most 2 decimal places, like 250 or "250.00"; got ${JSON.stringify(value)}.`);
   }
   return cents;
 }
@@ -82,6 +94,14 @@ function checkTypeFits(category: Category, type: Type): void {
   }
 }
 
+function findRule(db: Db, id: number): Recurring {
+  try {
+    return ledger.getRecurring(db, id);
+  } catch {
+    throw new DomainError(`There is no recurring rule with id ${id}. Use list_recurring to find it.`);
+  }
+}
+
 function findTransaction(db: Db, id: number): Transaction {
   try {
     return ledger.getTransaction(db, id);
@@ -108,6 +128,41 @@ function transactionOut(db: Db, tx: Transaction, people: Map<number, User>) {
     note: tx.note,
     recurring_id: tx.recurring_id,
     created_by: tx.created_by === null ? null : person(people.get(tx.created_by)),
+  };
+}
+
+function categoryOut(book: services.Book, c: Category, month: string) {
+  return {
+    id: c.id,
+    name: c.name,
+    kind: c.kind,
+    archived: c.archived,
+    monthly_amount: c.kind === "income" ? null : plain(book.amount(c.id, month)),
+    ...(c.kind === "fund" ? { balance: plain(book.fundBalance(c, month)), target: target(c) } : {}),
+  };
+}
+
+function ruleOut(db: Db, rule: Recurring) {
+  const next = services.nextDate(rule);
+  const category = ledger.getCategory(db, rule.category_id);
+  return {
+    id: rule.id,
+    title: rule.title,
+    type: rule.type,
+    amount: plain(rule.amount),
+    category: { id: category.id, name: category.name, kind: category.kind },
+    note: rule.note,
+    every: rule.every,
+    unit: rule.unit,
+    frequency: services.frequencyLabel(rule),
+    start_date: rule.start_date,
+    end_date: rule.end_date,
+    next_date: next,
+    next_counts_toward: next ? services.monthFor(rule, next) : null,
+    counts_toward: rule.month_offset === -1 ? "previous month" : "same month",
+    month_offset: rule.month_offset,
+    paused: rule.paused,
+    last_created: rule.last_generated,
   };
 }
 
@@ -204,16 +259,7 @@ export function cacheTools(timezone: string, users: (db: Db) => Map<number, User
         const book = new services.Book(ctx.db);
         return {
           month: current,
-          categories: book.categories
-            .filter((c) => args.include_archived || !c.archived)
-            .map((c) => ({
-              id: c.id,
-              name: c.name,
-              kind: c.kind,
-              archived: c.archived,
-              monthly_amount: c.kind === "income" ? null : plain(book.amount(c.id, current)),
-              ...(c.kind === "fund" ? { balance: plain(book.fundBalance(c, current)), target: target(c) } : {}),
-            })),
+          categories: book.categories.filter((c) => args.include_archived || !c.archived).map((c) => categoryOut(book, c, current)),
         };
       },
     }),
@@ -417,37 +463,15 @@ export function cacheTools(timezone: string, users: (db: Db) => Map<number, User
         "(every N week/month/year from start_date, until end_date if set); next_date (when it will create its " +
         'next transaction; null once the schedule has ended); counts_toward ("same month", or "previous month" ' +
         "for a bill that arrives after the month it belongs to) with next_counts_toward (the month next_date's " +
-        "entry will count toward); and paused (a paused rule creates nothing until it is resumed in the app). " +
-        "Rules cannot be edited through these tools.",
+        "entry will count toward); and paused (a paused rule creates nothing until it is resumed). Change rules " +
+        "with save_recurring and delete_recurring.",
       input: z.strictObject({}),
       writes: false,
       expose: ["mcp"],
       run(ctx) {
         start(ctx.db, ctx.now);
         return {
-          recurring: ctx.db.select().from(recurring).orderBy(recurring.title).all().map((rule) => {
-            const next = services.nextDate(rule);
-            const category = ledger.getCategory(ctx.db, rule.category_id);
-            return {
-              id: rule.id,
-              title: rule.title,
-              type: rule.type,
-              amount: plain(rule.amount),
-              category: { id: category.id, name: category.name, kind: category.kind },
-              note: rule.note,
-              every: rule.every,
-              unit: rule.unit,
-              frequency: services.frequencyLabel(rule),
-              start_date: rule.start_date,
-              end_date: rule.end_date,
-              next_date: next,
-              next_counts_toward: next ? services.monthFor(rule, next) : null,
-              counts_toward: rule.month_offset === -1 ? "previous month" : "same month",
-              month_offset: rule.month_offset,
-              paused: rule.paused,
-              last_created: rule.last_generated,
-            };
-          }),
+          recurring: ctx.db.select().from(recurring).orderBy(recurring.title).all().map((rule) => ruleOut(ctx.db, rule)),
         };
       },
     }),
@@ -565,6 +589,176 @@ export function cacheTools(timezone: string, users: (db: Db) => Map<number, User
         const deleted = transactionOut(db, tx, users(db));
         ledger.deleteTransaction(db, tx.id);
         return { deleted, category_month: categoryMonth(db, ledger.getCategory(db, tx.category_id), tx.month) };
+      },
+    }),
+    defineTool({
+      name: "save_category",
+      description:
+        "Create a category, or change one by id. On a change, only the fields you pass change.\n\n" +
+        'kind is "budget" (everyday spending with a monthly budget), "fund" (a sinking fund topped up on the 1st) ' +
+        'or "income". monthly_amount is a budget\'s monthly budget or a fund\'s monthly top-up; it applies from ' +
+        "from_month (default the current month) on, and earlier months keep the amount they had. Funds also take " +
+        "opening_balance (the balance before the first top-up) and target (what it is saving up to; null clears " +
+        'it). icon is "" (picked from the name), "letter", or an icon name from the app. An archived category ' +
+        "takes no new transactions. Returns the category as list_categories shows it for from_month.",
+      input: z.strictObject({
+        id: z.number().int().optional().describe("The category to change; leave it out to create one."),
+        name: z.string().optional().describe("Required when creating. Unique, ignoring case."),
+        kind: z.enum(KINDS).optional().describe('Defaults to "budget" when creating.'),
+        monthly_amount: z.union([z.number(), z.string()]).optional().describe('Dollars, 0 or more, e.g. 250 or "250.00". Not for income categories.'),
+        from_month: z.string().optional().describe('"YYYY-MM", the first month monthly_amount applies to; defaults to the current month.'),
+        opening_balance: z.union([z.number(), z.string()]).optional().describe("Funds: dollars, 0 or more."),
+        target: z.union([z.number(), z.string()]).nullable().optional().describe("Funds: dollars, or null for none."),
+        icon: z.string().optional(),
+        archived: z.boolean().optional(),
+      }),
+      writes: true,
+      expose: ["mcp"],
+      run(ctx, args) {
+        const { db } = ctx;
+        const today = start(db, ctx.now);
+        const current = args.id === undefined ? null : findCategory(db, args.id);
+        const kind = args.kind ?? current?.kind ?? "budget";
+        const fromMonth = args.from_month ? requireMonth(args.from_month, "from_month") : monthOf(today);
+        if (args.monthly_amount !== undefined && kind === "income") throw new DomainError("Income categories have no monthly amount.");
+        if (kind !== "fund" && (args.opening_balance !== undefined || (args.target !== undefined && args.target !== null))) {
+          throw new DomainError("Only funds have an opening_balance or a target.");
+        }
+        const input: ledger.CategoryInput = { name: args.name, kind: args.kind, icon: args.icon?.trim(), archived: args.archived, from_month: fromMonth };
+        if (args.monthly_amount !== undefined) input.amount = parseMoney(args.monthly_amount, "monthly_amount");
+        if (args.opening_balance !== undefined) input.opening_balance = parseMoney(args.opening_balance, "opening_balance");
+        if (args.target !== undefined) input.target = args.target === null ? null : parseMoney(args.target, "target");
+        const given = [args.name, args.kind, args.monthly_amount, args.opening_balance, args.target, args.icon, args.archived];
+        if (current && given.every((v) => v === undefined)) {
+          throw new DomainError("Nothing to change: pass at least one of name, kind, monthly_amount, opening_balance, target, icon, archived.");
+        }
+        const category = current ? ledger.updateCategory(db, current.id, input, today) : ledger.createCategory(db, input, today);
+        return { created: !current, category: categoryOut(new services.Book(db), category, fromMonth) };
+      },
+    }),
+
+    defineTool({
+      name: "delete_category",
+      description:
+        "Delete a category. One that has transactions or recurring rules is archived instead, so its history " +
+        'stays; result says which ("deleted" or "archived").',
+      input: z.strictObject({ id: z.number().int().describe("The category's id (from list_categories).") }),
+      writes: true,
+      expose: ["mcp"],
+      run(ctx, args) {
+        start(ctx.db, ctx.now);
+        const category = findCategory(ctx.db, args.id);
+        return { result: ledger.deleteCategory(ctx.db, category.id), category: { id: category.id, name: category.name, kind: category.kind } };
+      },
+    }),
+
+    defineTool({
+      name: "set_monthly_amounts",
+      description:
+        "Set several budget categories' monthly budgets and funds' monthly top-ups at once, from from_month " +
+        "(default the current month) on. Earlier months keep the amounts they had, so past months never change. " +
+        "Returns how many changed and each category as list_categories shows it for from_month.",
+      input: z.strictObject({
+        from_month: z.string().optional().describe('"YYYY-MM"; defaults to the current month.'),
+        amounts: z
+          .array(z.strictObject({ category_id: z.number().int(), amount: z.union([z.number(), z.string()]).describe('Dollars, 0 or more.') }))
+          .min(1)
+          .max(100),
+      }),
+      writes: true,
+      expose: ["mcp"],
+      run(ctx, args) {
+        const { db } = ctx;
+        const today = start(db, ctx.now);
+        const fromMonth = args.from_month ? requireMonth(args.from_month, "from_month") : monthOf(today);
+        const amounts: Record<number, number> = {};
+        for (const item of args.amounts) {
+          const category = findCategory(db, item.category_id);
+          if (category.kind === "income") throw new DomainError(`${category.name} is an income category and has no monthly amount.`);
+          amounts[category.id] = parseMoney(item.amount, "amount");
+        }
+        const changed = ledger.setAmounts(db, amounts, fromMonth);
+        const book = new services.Book(db);
+        return { from_month: fromMonth, changed, categories: Object.keys(amounts).map((id) => categoryOut(book, ledger.getCategory(db, Number(id)), fromMonth)) };
+      },
+    }),
+
+    defineTool({
+      name: "save_recurring",
+      description:
+        "Create a recurring rule, or change one by id. On a change, only the fields you pass change.\n\n" +
+        "A rule creates its transaction on each date of its schedule once that date arrives (every N unit from " +
+        "start_date, until end_date if set); nothing is created ahead of time, and a change affects only the " +
+        "entries still to come. counts_toward is \"same month\" or \"previous month\" (for a bill that arrives after " +
+        "the month it belongs to). paused stops it; resuming skips what fell due while paused. type defaults from " +
+        "the category as in add_transaction. Returns the rule as list_recurring shows it, and created: how many " +
+        "transactions fell due and were made just now (a start_date in the past fills in the dates since).",
+      input: z.strictObject({
+        id: z.number().int().optional().describe("The rule to change (from list_recurring); leave it out to create one."),
+        title: z.string().optional().describe("Required when creating."),
+        amount: z.union([z.number(), z.string()]).optional().describe("Required when creating. As in add_transaction."),
+        category_id: z.number().int().optional().describe("Required when creating."),
+        type: z.string().optional().describe('"expense" or "income".'),
+        note: z.string().optional(),
+        every: z.number().int().optional().describe("Repeat every N units, 1-999; default 1."),
+        unit: z.enum(UNITS).optional().describe('Default "month".'),
+        start_date: z.string().optional().describe('"YYYY-MM-DD", the first date; defaults to today when creating. Later dates follow from it.'),
+        end_date: z.string().nullable().optional().describe('"YYYY-MM-DD", the last date it may fall on; null for no end.'),
+        counts_toward: z.enum(["same month", "previous month"]).optional(),
+        paused: z.boolean().optional(),
+      }),
+      writes: true,
+      expose: ["mcp"],
+      run(ctx, args) {
+        const { db } = ctx;
+        const today = start(db, ctx.now);
+        const current = args.id === undefined ? null : findRule(db, args.id);
+        if (!current) {
+          if (args.title === undefined || args.amount === undefined || args.category_id === undefined) {
+            throw new DomainError("A new rule needs title, amount and category_id.");
+          }
+        }
+        const categoryId = args.category_id ?? current!.category_id;
+        const category = findCategory(db, categoryId, categoryId !== current?.category_id);
+        // The type follows the category unless given, but a change keeps its type while it stays with the same kind of category.
+        const byCategory: Type = category.kind === "income" ? "income" : "expense";
+        const sameKind = current !== null && (ledger.getCategory(db, current.category_id).kind === "income") === (category.kind === "income");
+        const type = args.type !== undefined ? parseType(args.type) : sameKind ? current.type : byCategory;
+        checkTypeFits(category, type);
+        const input: ledger.RecurringInput = {
+          type,
+          title: args.title !== undefined ? cleanTitle(args.title) : current!.title,
+          amount: args.amount !== undefined ? parseAmount(args.amount) : current!.amount,
+          category_id: category.id,
+          note: args.note ?? current?.note ?? "",
+          every: args.every ?? current?.every ?? 1,
+          unit: args.unit ?? current?.unit ?? "month",
+          start_date: args.start_date !== undefined ? requireDay(args.start_date, "start_date") : (current?.start_date ?? today),
+          end_date: args.end_date === undefined ? (current?.end_date ?? null) : args.end_date === null ? null : requireDay(args.end_date, "end_date"),
+          month_offset: args.counts_toward === undefined ? (current?.month_offset ?? 0) : args.counts_toward === "previous month" ? -1 : 0,
+        };
+        let rule = current ? ledger.updateRecurring(db, current.id, input) : ledger.createRecurring(db, ctx.user, input);
+        if (args.paused !== undefined && args.paused !== rule.paused) rule = ledger.toggleRecurring(db, rule.id, today);
+        const created = services.generateDue(db, today);
+        return { rule: ruleOut(db, ledger.getRecurring(db, rule.id)), created };
+      },
+    }),
+
+    defineTool({
+      name: "delete_recurring",
+      description:
+        "Delete a recurring rule. Transactions it already created stay in the ledger (they lose the link to the rule); " +
+        "delete those with delete_transaction if they should go too.",
+      input: z.strictObject({ id: z.number().int().describe("The rule's id (from list_recurring).") }),
+      writes: true,
+      expose: ["mcp"],
+      run(ctx, args) {
+        const { db } = ctx;
+        start(db, ctx.now);
+        const rule = findRule(db, args.id);
+        const deleted = ruleOut(db, rule);
+        ledger.deleteRecurring(db, rule.id);
+        return { deleted };
       },
     }),
   ];

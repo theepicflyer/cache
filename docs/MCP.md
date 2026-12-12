@@ -1,6 +1,6 @@
 # MCP server (`/mcp`)
 
-Cache has a Model Context Protocol (MCP) endpoint at **`/mcp`**, so Claude (a claude.ai custom connector, Claude Code, or any MCP client) can read the household ledger and log expenses and income. The server and its sign-in come from [Warren](https://github.com/theepicflyer/warren); the tools are in `server/src/tools.ts`, on the same services as the app, so agents see the same numbers.
+Cache has a Model Context Protocol (MCP) endpoint at **`/mcp`**, so Claude (a claude.ai custom connector, Claude Code, or any MCP client) can read the household ledger and change it as the app can: transactions, categories, monthly amounts and recurring rules. The server and its sign-in come from [Warren](https://github.com/theepicflyer/warren); the tools are in `server/src/tools.ts`, on the same services as the app, so agents see the same numbers.
 
 ## Sign-in
 
@@ -22,7 +22,7 @@ claude mcp add --transport http cache https://cache.example.com/mcp
 
 then run `/mcp` in Claude Code to sign in.
 
-> **Write access.** A connected client can add, edit and **permanently delete** transactions. Review what it proposes.
+> **Write access.** A connected client can add, edit and **permanently delete** transactions, categories and recurring rules, and change budgets. Nothing it does can be undone from the app, but every change is in the audit log (`warren_audit`) with the row before and after. Review what it proposes.
 
 ## Tools
 
@@ -54,10 +54,13 @@ Write:
 | `add_transaction` | Adds an expense or income. `type` defaults from the category (`income` for an income category, else `expense`), `date` to today, `month` to the date's month. |
 | `update_transaction` | Partial update of one transaction, including its type. |
 | `delete_transaction` | Deletes one transaction. |
-
-There are no tools for editing categories, monthly amounts or recurring rules;
-do those in the app.
+| `save_category` | Creates a category, or changes one by `id` (only the fields passed): name, kind, icon, archived, and `monthly_amount` from `from_month` (default the current month) on; funds also `opening_balance` and `target`. Earlier months keep their amounts. |
+| `delete_category` | Deletes a category, or archives it when it has transactions or recurring rules. |
+| `set_monthly_amounts` | Sets several budgets and fund top-ups at once from `from_month` on. |
+| `save_recurring` | Creates a recurring rule, or changes one by `id` (only the fields passed), including pausing and resuming it. Entries already made stay as they are; anything that has fallen due is created at once. |
+| `delete_recurring` | Deletes a rule. Entries it made stay and lose the link. |
 
 Bad input (unknown category, bad date, an amount that is not more than 0 or has
-more than 2 decimals, an unknown type, an expense in an income category) comes
+more than 2 decimals, an unknown type, an expense in an income category, a
+duplicate category name) comes
 back as an MCP error result with a message the agent can act on.
