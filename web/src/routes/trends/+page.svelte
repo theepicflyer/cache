@@ -28,8 +28,8 @@
 			net: { kind: 'net' as const, labels: a.months.map(label), net: a.flows.map((f) => f.net), partial: a.flows.map((f) => f.partial) }
 		}
 	);
-	/** A fund's months: what each added or took away, and the three-month average. */
-	const fundChart = (f: FundTrend) => ({ kind: 'fundnet' as const, labels: a!.months.map(label), net: f.flows.map((x) => x.net), trend: f.flows.map((x) => x.trend), partial: f.flows.map((x) => x.month === a!.current) });
+	/** A fund's months: what each added or took away, and what it held at each month's end. */
+	const fundChart = (f: FundTrend) => ({ kind: 'fundnet' as const, labels: a!.months.map(label), net: f.flows.map((x) => x.net), balance: f.balances.map((x) => x.balance), partial: f.flows.map((x) => x.month === a!.current) });
 	const cellTitle = (c: Cell) => `${month(c.month)}: ${money(c.spent)} of ${money(c.budget)}`;
 	/** The budget as a share of the spend, for the tick on an over-budget meter. */
 	const spans = [6, 12, 24];
@@ -230,7 +230,10 @@
 			{#if a.funds.length}
 				<!-- each fund a card of its own inside Funds: what it holds, what goes in each month, what went out this month, and where it is heading -->
 				<section class="bh-card bh-card--group span-2" aria-labelledby="funds-title">
-					<div class="bh-card__head"><h2 class="bh-card__title section-title" id="funds-title">Funds</h2></div>
+					<div class="bh-card__head bh-card__head--wrap">
+						<h2 class="bh-card__title section-title" id="funds-title">Funds</h2>
+						<span class="legend"><span class="l-added">Added</span><span class="l-spent-over">Taken out</span><span class="l-line">Balance</span></span>
+					</div>
 					<div class="bh-card__items two-up">
 					{#each a.funds as f (f.category.id)}
 						<section class="bh-card bh-card--inner fund-card" aria-labelledby="fund-{f.category.id}">
@@ -245,7 +248,7 @@
 								<Fact icon="repeat" value="+{money(f.topup_now)}" tone="in" after="a month" />
 								{#if f.spent_now > 0}<Fact value={signedMoney(f.spent_now, 'expense')} tone="out" after="in {month(a.months.at(-1)!, 'abbr')}" />{:else}<span class="bh-tag">Nothing spent in {month(a.months.at(-1)!, 'name')}</span>{/if}
 							</div>
-							<Chart data={fundChart(f)} label="What {f.category.name} gained or lost each month, with its three-month average" small />
+							<Chart data={fundChart(f)} label="What {f.category.name} gained or lost each month, and its balance at each month's end" small />
 							<div class="bh-card__foot">
 								<span>3-month average</span>
 								{#if f.trend_now === 0}

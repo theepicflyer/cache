@@ -13,8 +13,8 @@ export type ChartData =
 	| { kind: 'inout'; labels: string[]; income: number[]; out: number[]; partial?: boolean[] }
 	/** What was left over each month (income less everything spent): mint, tomato when short, faded while running. */
 	| { kind: 'net'; labels: string[]; net: number[]; partial?: boolean[] }
-	/** A fund's months: what each added (bars, sky) or took away (tomato), and the three-month average (line). */
-	| { kind: 'fundnet'; labels: string[]; net: number[]; trend: number[]; partial?: boolean[] }
+	/** A fund's months: what each added (bars, sky) or took away (tomato), and the balance at each month's end (line, right axis). */
+	| { kind: 'fundnet'; labels: string[]; net: number[]; balance: number[]; partial?: boolean[] }
 	/** Money received in an income category. */
 	| { kind: 'income'; labels: string[]; received: number[] };
 
@@ -45,6 +45,31 @@ const xAxis = { grid: { display: false }, ticks: { maxRotation: 0, autoSkip: tru
 const yAxis = (beginAtZero = true) => ({ beginAtZero, ticks: { callback: money } });
 const labelled = { callbacks: { label: (ctx: { dataset: { label?: string }; parsed: { y: number | null } }) => `${ctx.dataset.label}: ${money(ctx.parsed.y)}` } };
 const byIndex = { mode: 'index', intersect: false } as const;
+
+/** Fixed ranges add a tick at each end with an odd amount; keep the round ones. */
+const roundTicks = (axis: { ticks: { value: number }[]; min: number; max: number }) => {
+	axis.ticks = axis.ticks.filter((t) => t.value === 0 || (t.value !== axis.min && t.value !== axis.max));
+};
+
+/**
+ * Ranges for two y axes whose zeros sit at the same height, so the bars' zero line is the line's
+ * zero too. Each axis gets room below zero for the larger of the two shares below, and above it for
+ * the larger of the two above, so neither series is cut off.
+ */
+function sharedZero(a: number[], b: number[]) {
+	const span = (v: number[]) => ({ lo: Math.min(0, ...v), hi: Math.max(0, ...v) });
+	const share = (s: { lo: number; hi: number }) => (s.hi > s.lo ? { down: -s.lo / (s.hi - s.lo), up: s.hi / (s.hi - s.lo) } : { down: 0, up: 1 });
+	const sa = span(a);
+	const sb = span(b);
+	const most = { down: Math.max(share(sa).down, share(sb).down), up: Math.max(share(sa).up, share(sb).up) };
+	const down = most.down / (most.down + most.up);
+	const up = most.up / (most.down + most.up);
+	const range = (s: { lo: number; hi: number }) => {
+		const size = Math.max(down ? -s.lo / down : 0, up ? s.hi / up : 0) * 1.05 || 1;
+		return { min: -down * size, max: up * size, afterBuildTicks: roundTicks };
+	};
+	return [range(sa), range(sb)] as const;
+}
 
 function build(data: ChartData, c: Colors): ChartConfiguration {
 	switch (data.kind) {
@@ -108,16 +133,40 @@ function build(data: ChartData, c: Colors): ChartConfiguration {
 		}
 		case 'fundnet': {
 			const partial = data.partial ?? [];
+			// The balance is usually many months of top-ups, so on one axis with the monthly change the
+			// bars would shrink to slivers: the balance gets its own axis on the right, zeros level.
+			const [bars, line] = sharedZero(dollars(data.net), dollars(data.balance));
 			return {
 				type: 'bar',
 				data: {
 					labels: data.labels,
 					datasets: [
-						{ type: 'line', label: '3-month average', data: dollars(data.trend), borderColor: c.ink, backgroundColor: c.ink, borderWidth: 2, pointRadius: 0, tension: 0.3, order: 0 },
-						{ label: 'Added', data: dollars(data.net), order: 1, backgroundColor: data.net.map((n, i) => alpha(n < 0 ? c.tomato : c.sky, partial[i] ? 0.45 : 1)) }
+						{
+							type: 'line',
+							label: 'Balance',
+							data: dollars(data.balance),
+							yAxisID: 'balance',
+							borderColor: c.ink,
+							backgroundColor: c.ink,
+							borderWidth: 2,
+							pointRadius: 0,
+							tension: 0.3,
+							// the running month's end is not here yet
+							segment: { borderDash: (ctx: { p1DataIndex: number }) => (partial[ctx.p1DataIndex] ? [4, 4] : undefined) },
+							order: 0
+						},
+						{ label: 'Added', data: dollars(data.net), yAxisID: 'y', order: 1, backgroundColor: data.net.map((n, i) => alpha(n < 0 ? c.tomato : c.sky, partial[i] ? 0.45 : 1)) }
 					]
 				},
-				options: { interaction: byIndex, scales: { y: yAxis(), x: xAxis }, plugins: { legend: { display: false }, tooltip: labelled } }
+				options: {
+					interaction: byIndex,
+					scales: {
+						y: { ...yAxis(), ...bars, ticks: { callback: money, maxTicksLimit: 5 } },
+						balance: { ...line, position: 'right', grid: { display: false }, ticks: { callback: money, maxTicksLimit: 5, color: c.ink } },
+						x: xAxis
+					},
+					plugins: { legend: { display: false }, tooltip: labelled }
+				}
 			} as ChartConfiguration;
 		}
 		case 'income':

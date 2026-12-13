@@ -384,6 +384,8 @@ a.setting:hover .setting__title { text-decoration: underline; }
 .legend .l-spent::before { background: var(--mint); }
 .legend .l-spent-over::before { background: var(--tomato); }
 .legend .l-bark::before { background: var(--bark); }
+.legend .l-added::before { background: var(--sky); }
+.legend .l-line::before { width: 16px; height: 0; border-top: 2px solid var(--ink); border-radius: 0; vertical-align: 3px; }
 .legend .l-running::before { background: var(--mint); opacity: .35; }
 
 /* ---------- entry flow ----------
