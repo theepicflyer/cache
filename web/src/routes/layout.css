@@ -236,14 +236,18 @@
 .spend__sub .bh-icon { width: 14px; height: 14px; vertical-align: -2px; }
 .spend__amount { font: 600 16px/22px var(--font-sans); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .spend__amount.is-in { color: var(--mint-text); }
-.spend__amount.is-pending { color: var(--ink-muted); }
-/* A pending recurring entry: the row opens it, the tick beside it confirms it. */
+/* A pending recurring entry: an ordinary row that opens it, then a circle that confirms it. Empty is
+   unconfirmed; filled mint with a tick is confirmed (shown as it is tapped, before the row moves on). */
 .spend.is-pending { cursor: default; }
 .spend__open { display: flex; flex: 1; align-items: center; gap: var(--space-3); min-width: 0; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; color: inherit; font: inherit; }
 .spend__open:hover .spend__title { text-decoration: underline; text-decoration-color: var(--line); }
-.tick { display: grid; place-items: center; width: 40px; height: 40px; flex: none; padding: 0; border: 0; border-radius: 50%; background: var(--surface); box-shadow: 0 0 0 var(--border-sticker) var(--outline), 0 2px 0 var(--outline); color: var(--mint-text); cursor: pointer; }
-.tick:hover { background: var(--mint-soft); }
-.tick:disabled { opacity: .5; cursor: default; }
+.tick { display: grid; place-items: center; width: 44px; height: 44px; flex: none; margin-right: -8px; padding: 0; border: 0; background: none; color: var(--ink); cursor: pointer; }
+.tick::before { content: ''; grid-area: 1 / 1; width: 26px; height: 26px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--ink-muted); transition: background .15s, box-shadow .15s; }
+.tick .bh-icon { grid-area: 1 / 1; position: relative; opacity: 0; transition: opacity .15s; }
+.tick:hover::before { box-shadow: inset 0 0 0 2px var(--mint-text); }
+.tick.is-done::before { background: var(--mint); box-shadow: inset 0 0 0 2px var(--outline); }
+.tick.is-done .bh-icon { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .tick::before, .tick .bh-icon { transition: none; } }
 /* Every row has the same places: the category tile, then title over category, then amount over date. */
 .spend__freq { display: inline-flex; align-items: center; gap: 4px; }
 /* Dates (bh-when), pills (bh-tag, bh-tags, bh-facts), card subtitles and footers (bh-card__sub, bh-card__foot) and the

@@ -596,18 +596,11 @@
 						</div>
 					</section>
 
-					{#if s.recurring && s.pending}
-						<p class="note note--warn">
-							Added by the recurring <a href="/recurring/{s.recurring}" onclick={(e) => leave(e, `/recurring/${s.recurring}`)}>{s.recurringTitle || 'entry'}</a> and not counted yet. Check it, then
-							confirm it to count it, or skip it if it didn't happen this time.
-						</p>
-					{:else if s.recurring}
+					{#if s.recurring && !s.pending}
 						<p class="note">
 							Added by the recurring <a href="/recurring/{s.recurring}" onclick={(e) => leave(e, `/recurring/${s.recurring}`)}>{s.recurringTitle || 'entry'}</a>. Changes here only affect this entry; edit the recurring one to
 							change those still to come.
 						</p>
-					{:else if s.pending}
-						<p class="note note--warn">Not counted yet. Confirm it to count it, or skip it if it didn't happen.</p>
 					{/if}
 					<p class="form-error" role="alert">{error}</p>
 				</div>

@@ -101,7 +101,6 @@
 						<div class="bh-card__head">
 							<h2 class="bh-card__title section-title" id="pending-title">To confirm</h2>
 						</div>
-						<p class="bh-card__sub">Recurring entries count once you confirm them. Tap one to change it first, or to skip it.</p>
 						<div class="list list--flat">
 							{#each data.pending as txn (txn.id)}<TransactionRow {txn} showDate />{/each}
 						</div>
