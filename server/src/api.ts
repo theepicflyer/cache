@@ -51,6 +51,7 @@ function transactionsOut(db: Db, rows: Transaction[]) {
     note: t.note,
     recurring_id: t.recurring_id,
     recurring_title: t.recurring_id === null ? "" : (rules.get(t.recurring_id) ?? ""),
+    pending: t.pending,
   }));
 }
 
@@ -79,7 +80,10 @@ const TransactionIn = z.object({
   month: optionalText,
   note: optionalText,
   repeat: z.enum(UNITS).nullish().or(z.literal("")),
+  /** Editing a pending entry: also confirm it. */
+  confirm: z.boolean().optional(),
 });
+const ConfirmIn = z.object({ ids: z.array(z.number().int()).min(1).max(500) });
 const CategoryIn = z.object({
   name: z.string().optional(),
   kind: z.enum(KINDS).optional(),
@@ -175,6 +179,8 @@ export function routes(api: Hono<AppEnv>, ctx: AppContext): void {
     const status = services.monthStatus(db, month, now);
     const recent = db.select().from(transactions).where(eq(transactions.month, month)).orderBy(desc(transactions.date), desc(transactions.created_at), desc(transactions.id)).limit(6).all();
     const upcoming = current ? services.upcoming(db, addDays(now, 14), now).slice(0, 5) : [];
+    // Recurring entries waiting to be confirmed, from any month; shown on this month's Home.
+    const pending = current ? services.pendingTransactions(db) : [];
     return c.json({
       month,
       month_name: monthName(month),
@@ -188,6 +194,7 @@ export function routes(api: Hono<AppEnv>, ctx: AppContext): void {
         incomes: status.incomes.map(withCategory),
       },
       recent: transactionsOut(db, recent),
+      pending: transactionsOut(db, pending),
       upcoming: upcoming.map(({ date, rule }) => ({ date, rule: ruleOut(db, rule) })),
     });
   });
@@ -220,8 +227,15 @@ export function routes(api: Hono<AppEnv>, ctx: AppContext): void {
       .limit(PAGE_SIZE)
       .offset((page - 1) * PAGE_SIZE)
       .all();
+    // Pending entries are listed but not counted.
     const sums = new Map(
-      db.select({ type: transactions.type, total: sql<number>`sum(${transactions.amount})` }).from(transactions).where(filter).groupBy(transactions.type).all().map((r) => [r.type, r.total]),
+      db
+        .select({ type: transactions.type, total: sql<number>`sum(${transactions.amount})` })
+        .from(transactions)
+        .where(and(filter, eq(transactions.pending, false)))
+        .groupBy(transactions.type)
+        .all()
+        .map((r) => [r.type, r.total]),
     );
     const days: { date: string; rows: ReturnType<typeof transactionsOut> }[] = [];
     for (const row of transactionsOut(db, rows)) {
@@ -291,16 +305,27 @@ export function routes(api: Hono<AppEnv>, ctx: AppContext): void {
   api.patch("/transactions/:id", async (c) => {
     const input = await body(c, TransactionIn);
     const txnId = id(c.req.param("id"));
-    found(() => ledger.getTransaction(db, txnId));
-    const txn = forField("category", () => ledger.updateTransaction(db, txnId, transactionInput(input)));
-    return c.json({ ok: true, spend: transactionsOut(db, [txn])[0], toast: `${txn.title} updated: ${signedMoney(txn.amount, txn.type)}`, undo: null });
+    const before = found(() => ledger.getTransaction(db, txnId));
+    const txn = forField("category", () => ledger.updateTransaction(db, txnId, transactionInput(input), { confirm: input.confirm === true }));
+    const verb = before.pending && !txn.pending ? "confirmed" : "updated";
+    return c.json({ ok: true, spend: transactionsOut(db, [txn])[0], toast: `${txn.title} ${verb}: ${signedMoney(txn.amount, txn.type)}`, undo: null });
+  });
+
+  /** Confirm pending recurring entries, so they count. */
+  api.post("/transactions/confirm", async (c) => {
+    const { ids } = await body(c, ConfirmIn);
+    const done = found(() => ledger.confirmTransactions(db, ids));
+    const toast =
+      done.length === 1 ? `${done[0]!.title} confirmed: ${signedMoney(done[0]!.amount, done[0]!.type)}` : done.length ? `${done.length} entries confirmed` : "Already confirmed";
+    return c.json({ ok: true, confirmed: done.map((t) => t.id), toast });
   });
 
   api.delete("/transactions/:id", (c) => {
     const txnId = id(c.req.param("id"));
     const [spend] = transactionsOut(db, [found(() => ledger.getTransaction(db, txnId))]);
     ledger.deleteTransaction(db, txnId);
-    return c.json({ ok: true, spend, toast: `${spend!.title} deleted` });
+    // A pending recurring entry that is deleted won't come back: that occurrence is skipped.
+    return c.json({ ok: true, spend, toast: spend!.pending ? `${spend!.title} skipped` : `${spend!.title} deleted` });
   });
 
   // --- categories and budgets -------------------------------------------------------------------

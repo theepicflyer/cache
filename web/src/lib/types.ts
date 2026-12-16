@@ -36,6 +36,8 @@ export interface Txn {
 	note: string;
 	recurring_id: number | null;
 	recurring_title: string;
+	/** Made by a recurring rule and not yet confirmed: listed, but counted nowhere. */
+	pending: boolean;
 }
 
 export interface Rule {
@@ -104,6 +106,8 @@ export interface Home {
 	is_current: boolean;
 	status: MonthStatus;
 	recent: Txn[];
+	/** Recurring entries waiting to be confirmed (any month; this month's Home only). */
+	pending: Txn[];
 	upcoming: { date: string; rule: Rule }[];
 }
 

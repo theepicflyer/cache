@@ -5,7 +5,7 @@
  */
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { count, eq } from "drizzle-orm";
+import { and, count, eq, lt } from "drizzle-orm";
 import { type Db, DB_FILE, loadConfig, openDatabase, runMigrations } from "warren/server";
 import { MIGRATIONS } from "./app.js";
 import * as ledger from "./ledger.js";
@@ -90,6 +90,8 @@ export function seedLedger(db: Db, today: string, months = 8, seed = 7): number 
       title: "Music subscription", amount: 1198, category_id: ids.Fun!, unit: "month", start_date: addDays(first, between(0, 27)),
     });
     generateDue(tx, today);
+    // Recurring entries start pending; a household that keeps up has confirmed everything before this month.
+    tx.update(transactions).set({ pending: false }).where(and(eq(transactions.pending, true), lt(transactions.date, `${monthOf(today)}-01`))).run();
     return tx.select({ n: count() }).from(transactions).get()!.n;
   });
 }

@@ -64,16 +64,16 @@
 	const thisWeek = $derived(data ? weekStart(data.today) : '');
 	const weekName = (start: string) => (start === thisWeek ? 'This week' : start === addDays(thisWeek, -7) ? 'Last week' : null);
 
-	/** What a set of rows took out and brought in. */
+	/** What a set of rows took out and brought in. Pending recurring entries don't count until confirmed. */
 	function flows(rows: History['days'][number]['rows']) {
 		let out = 0;
 		let inn = 0;
-		for (const t of rows) t.type === 'income' ? (inn += t.amount) : (out += t.amount);
+		for (const t of rows) if (!t.pending) t.type === 'income' ? (inn += t.amount) : (out += t.amount);
 		return { out, in: inn };
 	}
 
-	/** A day's net: income in, expenses out. */
-	const dayTotal = (rows: History['days'][number]['rows']) => rows.reduce((sum, t) => sum + (t.type === 'income' ? t.amount : -t.amount), 0);
+	/** A day's net: income in, expenses out (pending entries left out). */
+	const dayTotal = (rows: History['days'][number]['rows']) => rows.reduce((sum, t) => (t.pending ? sum : sum + (t.type === 'income' ? t.amount : -t.amount)), 0);
 
 	/** Older pages load on their own as the end of the list comes near; the button stays for when they don't. */
 	function nearEnd(node: HTMLElement) {

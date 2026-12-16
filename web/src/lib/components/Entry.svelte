@@ -38,6 +38,8 @@
 		repeat: '' | Unit;
 		recurring: number | null;
 		recurringTitle: string;
+		/** A recurring entry not yet confirmed: saving it confirms it. */
+		pending: boolean;
 	}
 
 	function draft(txn: Txn | null, today: string): Draft {
@@ -59,7 +61,8 @@
 			note: txn?.note ?? '',
 			repeat: '',
 			recurring: txn?.recurring_id ?? null,
-			recurringTitle: txn?.recurring_title ?? ''
+			recurringTitle: txn?.recurring_title ?? '',
+			pending: txn?.pending ?? false
 		};
 	}
 
@@ -365,7 +368,7 @@
 			return;
 		}
 		busy = true;
-		const body = { type: s.type, amount: amountPayload, title: s.title, category: s.category, date: s.date, month: s.month, note: s.note, repeat: s.id ? '' : s.repeat };
+		const body = { type: s.type, amount: amountPayload, title: s.title, category: s.category, date: s.date, month: s.month, note: s.note, repeat: s.id ? '' : s.repeat, confirm: s.pending };
 		try {
 			const res = s.id ? await patch<Saved>(`/api/transactions/${s.id}`, body) : await post<Saved>('/api/transactions', body);
 			haptic('success');
@@ -397,7 +400,8 @@
 			haptic('warning');
 			close();
 			changes.changed();
-			const d = res.spend;
+			// A skipped recurring entry has no undo: adding it back by hand would count it at once.
+			const d = res.spend?.pending ? undefined : res.spend;
 			toasts.show(res.toast, {
 				mood: 'happy',
 				action: d
@@ -592,19 +596,32 @@
 						</div>
 					</section>
 
-					{#if s.recurring}
+					{#if s.recurring && s.pending}
+						<p class="note note--warn">
+							Added by the recurring <a href="/recurring/{s.recurring}" onclick={(e) => leave(e, `/recurring/${s.recurring}`)}>{s.recurringTitle || 'entry'}</a> and not counted yet. Check it, then
+							confirm it to count it, or skip it if it didn't happen this time.
+						</p>
+					{:else if s.recurring}
 						<p class="note">
 							Added by the recurring <a href="/recurring/{s.recurring}" onclick={(e) => leave(e, `/recurring/${s.recurring}`)}>{s.recurringTitle || 'entry'}</a>. Changes here only affect this entry; edit the recurring one to
 							change those still to come.
 						</p>
+					{:else if s.pending}
+						<p class="note note--warn">Not counted yet. Confirm it to count it, or skip it if it didn't happen.</p>
 					{/if}
 					<p class="form-error" role="alert">{error}</p>
 				</div>
 				<div class="entry__bar entry__bar--review">
 					{#if s.id}
-						<button type="button" class="bh-btn bh-btn--ghost bh-btn--danger wn-press" onclick={remove}><Icon name="trash" size={20} /> Delete</button>
+						{#if s.pending}
+							<button type="button" class="bh-btn bh-btn--ghost wn-press" onclick={remove}>Skip</button>
+						{:else}
+							<button type="button" class="bh-btn bh-btn--ghost bh-btn--danger wn-press" onclick={remove}><Icon name="trash" size={20} /> Delete</button>
+						{/if}
 					{/if}
-					<button type="button" class="bh-btn bh-btn--primary grow wn-press" disabled={busy} onclick={save}>{s.id ? 'Save changes' : `Add ${income ? 'income' : 'expense'}`}</button>
+					<button type="button" class="bh-btn bh-btn--primary grow wn-press" disabled={busy} onclick={save}
+						>{#if s.pending}<Icon name="check" size={20} /> Confirm{:else}{s.id ? 'Save changes' : `Add ${income ? 'income' : 'expense'}`}{/if}</button
+					>
 				</div>
 			</div>
 
