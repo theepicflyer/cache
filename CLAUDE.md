@@ -23,6 +23,7 @@ npm run seed                           # fill an empty ledger with made-up data
 npm run db:generate                    # after editing src/schema.ts
 cd web && npm install && npm run dev   # vite on :5173, proxying /api, /auth, /oauth, /mcp to :8000
 npm run check && npm run build         # the server serves web/build
+npm run screenshot -- / /history       # in web/: screenshots with made-up data (see Screenshots)
 ```
 
 ## The ledger (`server/src/`)
@@ -63,6 +64,17 @@ The UI follows Burrow, the household's design system. This is Cache, Kacang the 
 - Burrow comes from Warren (`warren/burrow`, at the same pin as `warren/web`), which keeps the design-system artifact's export and generates the CSS and art from it. Cache keeps no copy: a Burrow update is a re-sync in Warren (its `burrow/README.md`) and a pin bump here. From `'warren/burrow'` come the art and the components shared with Bao: `Mascot`, `Trace` (both drawn inline), `Habitat` (Cache passes `class="bh-habitat--page" bounce`), `World` and `Toast`; Burrow's stroke icons (`ICONS`) under Cache's extras in `lib/icons.ts`. Cache's own components over Burrow's classes (`Empty`, `Ring`, `Fact`, `Back`, `Calendar`, `Loading`, `Icon`...) stay in `lib/components/`.
 - Category icons are a curated set of Phosphor Icons (Bold, MIT). Edit `web/icons/library.json` (groups, and the words in a category name that suggest an icon), then run `node web/icons/generate.cjs`, which writes `web/static/img/category-icons.svg`, `server/src/icons.json` and `web/src/lib/iconLibrary.json`. Draw them with `CategoryIcon`.
 - Copy: sentence case, verb + object buttons, no emoji; the animals carry the emotion.
+
+## Screenshots
+
+Every PR that changes what the app shows has screenshots of that change in its description. Take them with the repo's own command:
+
+- `cd web && npm run screenshot -- <path> ...` builds the web app, starts the server on a free port with a fresh ledger from `server/src/seed.ts` and dev login, signs in as Alex and saves PNGs to `screenshots/` at the repo root (gitignored): one per path, size (`--size phone,desktop` or `WIDTHxHEIGHT`) and theme (`--theme dark` or `both`). `"/?add=1"` opens the entry sheet; `--click <selector>` clicks after the page loads (repeatable); `--full` takes the whole page; `--prefix before` or `after` names a pair; `--serve` leaves the seeded app running for your own Playwright code. `--help` lists the rest. It needs `npm ci` in `server/` and `web/`.
+- The browser: Claude Code cloud sessions have Chrome (`CHROME_PATH`), which the script uses. Elsewhere it finds an installed Chrome or Playwright's Chromium (`npx playwright install chromium`); where there is none, `npm install --no-save @sparticuz/chromium` in `web/` gives it one.
+- Look at the screenshots after a UI change, before calling it done; they are how you check your own work.
+- Pick what shows the change, not every screen: a before/after pair when something changed (run the command with `--prefix before` in a worktree of `origin/main`, after `npm ci` there), the new screen alone when it is new, phone size unless the change is about the wide layout, dark as well only when the change touches colour. When the change needs data the seed lacks, add made-up data to `seed.ts`.
+- `cd web && npm run screenshot:publish -- <PR number> <png> ...` adds them to the `pr-visuals` branch (a folder per PR; never merge it or branch from it) and prints `<img>` tags for the description. Put a pair side by side in a two-column table headed Before and After.
+- A PR with nothing to see (server only, MCP, docs) has no screenshots.
 
 ## Releases and deploy
 
