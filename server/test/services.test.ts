@@ -180,6 +180,11 @@ test("recurring: previous-month bills, paused and ended rules, recurring income"
   expect(new services.Book(db).spent(bills.id, "2026-05")).toBe(0);
   expect(ledger.updateTransaction(db, transit.id, edit, { confirm: true }).pending).toBe(false);
   expect(new services.Book(db).spent(bills.id, "2026-05")).toBe($(99));
+  // an auto_confirm rule's entries count at once
+  ledger.createRecurring(db, null, { type: "income", title: "Bonus", amount: $(500), category_id: pay.id, start_date: "2026-06-25", auto_confirm: true });
+  services.generateDue(db, "2026-06-25");
+  expect(db.select().from(transactions).where(eq(transactions.title, "Bonus")).get()!.pending).toBe(false);
+  expect(new services.Book(db).received(pay.id, "2026-06")).toBe($(3500));
 
   // resuming skips what fell due while paused; today's entry is still made
   ledger.toggleRecurring(db, paused.id, "2026-07-05");

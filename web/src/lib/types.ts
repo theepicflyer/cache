@@ -54,6 +54,7 @@ export interface Rule {
 	end_date: string | null;
 	month_offset: number;
 	paused: boolean;
+	auto_confirm: boolean;
 	last_generated: string | null;
 	/** "Monthly", "Every 2 weeks". */
 	frequency: string;

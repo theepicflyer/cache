@@ -24,6 +24,7 @@
 	let every = $state(start?.every ?? 1);
 	let unit = $state<Unit>(start?.unit ?? 'month');
 	let monthOffset = $state(String(start?.month_offset ?? 0));
+	let autoConfirm = $state(start?.auto_confirm ? 'auto' : 'each');
 	let startDate = $state(start?.start_date ?? '');
 	let endDate = $state(start?.end_date ?? '');
 	let note = $state(start?.note ?? '');
@@ -72,7 +73,8 @@
 			unit,
 			start_date: startDate,
 			end_date: endDate || null,
-			month_offset: Number(monthOffset)
+			month_offset: Number(monthOffset),
+			auto_confirm: autoConfirm === 'auto'
 		};
 		try {
 			await done(rule ? await patch(`/api/recurring/${rule.id}`, payload) : await post('/api/recurring', payload));
@@ -169,6 +171,13 @@
 			<label for="id_end_date">Last date</label>
 			<DateField id="id_end_date" bind:value={endDate} {today} optional placeholder="None, it keeps going" />
 			{#if errors.end_date}<span class="field__error">{errors.end_date}</span>{/if}
+		</div>
+		<div class="field span-2">
+			<span class="field__label">Confirm</span>
+			<div class="bh-seg" role="radiogroup" aria-label="Confirm">
+				<label><input type="radio" name="auto_confirm" value="each" bind:group={autoConfirm} /><span class="bh-seg__opt">Each time</span></label>
+				<label><input type="radio" name="auto_confirm" value="auto" bind:group={autoConfirm} /><span class="bh-seg__opt">Automatically</span></label>
+			</div>
 		</div>
 		<div class="field span-2">
 			<label for="id_note">Note</label>

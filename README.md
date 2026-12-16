@@ -13,7 +13,7 @@ Cache is a shared ledger for a household: everyone signs in and sees the same li
 * **Budgets.** Each category has a monthly budget. Changing it applies from a month on, so past months keep the budget they had.
 * **Sinking funds.** A fund grows by a set amount on the 1st of each month and shrinks by what you spend from it. Cache tracks the balance.
 * **Date and month are separate.** A bill paid on 10 June can count toward May.
-* **Recurring** expenses and income are added when they fall due, so editing one changes every entry still to come. Each one waits on Home as *To confirm* and counts toward nothing until someone ticks it, so a bill that didn't happen, or came in different, never slips into the totals.
+* **Recurring** expenses and income are added when they fall due, so editing one changes every entry still to come. Each one waits on Home as *To confirm* and counts toward nothing until someone ticks it (or at once, for a rule set to confirm automatically, like a salary), so a bill that didn't happen, or came in different, never slips into the totals.
 * **Trends** show which categories go over budget month after month, and whether each fund's top-up covers what you spend from it.
 * A phone-first web app in the Burrow design system, with light and dark themes. Sign in with passkeys through [Pocket ID](https://pocket-id.org).
 * An MCP server at `/mcp`, so Claude can read and change the ledger: transactions, categories, budgets and recurring rules. See [docs/MCP.md](docs/MCP.md).

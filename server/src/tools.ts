@@ -166,6 +166,7 @@ function ruleOut(db: Db, rule: Recurring) {
     counts_toward: rule.month_offset === -1 ? "previous month" : "same month",
     month_offset: rule.month_offset,
     paused: rule.paused,
+    auto_confirm: rule.auto_confirm,
     last_created: rule.last_generated,
   };
 }
@@ -493,12 +494,13 @@ export function cacheTools(timezone: string, users: (db: Db) => Map<number, User
       description:
         "List the recurring rules (subscriptions, bills, allowances, salary). A rule creates its transaction on " +
         "each date of its schedule once that date arrives; nothing is created ahead of time. Each transaction it " +
-        "creates is pending until someone confirms it (confirm_transactions).\n\nEach rule has its " +
+        "creates is pending until someone confirms it (confirm_transactions), unless the rule has auto_confirm.\n\nEach rule has its " +
         'title, type ("expense" or "income", as in add_transaction), amount, category and note; its schedule ' +
         "(every N week/month/year from start_date, until end_date if set); next_date (when it will create its " +
         'next transaction; null once the schedule has ended); counts_toward ("same month", or "previous month" ' +
         "for a bill that arrives after the month it belongs to) with next_counts_toward (the month next_date's " +
-        "entry will count toward); and paused (a paused rule creates nothing until it is resumed). Change rules " +
+        "entry will count toward); paused (a paused rule creates nothing until it is resumed); and auto_confirm " +
+        "(its entries are made confirmed instead of pending). Change rules " +
         "with save_recurring and delete_recurring.",
       input: z.strictObject({}),
       writes: false,
@@ -752,7 +754,7 @@ export function cacheTools(timezone: string, users: (db: Db) => Map<number, User
       description:
         "Create a recurring rule, or change one by id. On a change, only the fields you pass change.\n\n" +
         "A rule creates its transaction on each date of its schedule once that date arrives (every N unit from " +
-        "start_date, until end_date if set), pending until confirmed; nothing is created ahead of time, and a change affects only the " +
+        "start_date, until end_date if set), pending until confirmed unless auto_confirm is true; nothing is created ahead of time, and a change affects only the " +
         "entries still to come. counts_toward is \"same month\" or \"previous month\" (for a bill that arrives after " +
         "the month it belongs to). paused stops it; resuming skips what fell due while paused. type defaults from " +
         "the category as in add_transaction. Returns the rule as list_recurring shows it, and created: how many " +
@@ -770,6 +772,7 @@ export function cacheTools(timezone: string, users: (db: Db) => Map<number, User
         end_date: z.string().nullable().optional().describe('"YYYY-MM-DD", the last date it may fall on; null for no end.'),
         counts_toward: z.enum(["same month", "previous month"]).optional(),
         paused: z.boolean().optional(),
+        auto_confirm: z.boolean().optional().describe("true: its entries are made confirmed and count at once (a salary, say). Default false: each waits to be confirmed."),
       }),
       writes: true,
       expose: ["mcp"],
@@ -800,6 +803,7 @@ export function cacheTools(timezone: string, users: (db: Db) => Map<number, User
           start_date: args.start_date !== undefined ? requireDay(args.start_date, "start_date") : (current?.start_date ?? today),
           end_date: args.end_date === undefined ? (current?.end_date ?? null) : args.end_date === null ? null : requireDay(args.end_date, "end_date"),
           month_offset: args.counts_toward === undefined ? (current?.month_offset ?? 0) : args.counts_toward === "previous month" ? -1 : 0,
+          auto_confirm: args.auto_confirm ?? current?.auto_confirm ?? false,
         };
         let rule = current ? ledger.updateRecurring(db, current.id, input) : ledger.createRecurring(db, ctx.user, input);
         if (args.paused !== undefined && args.paused !== rule.paused) rule = ledger.toggleRecurring(db, rule.id, today);

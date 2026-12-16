@@ -303,6 +303,7 @@ export interface RecurringInput {
   start_date: string;
   end_date?: string | null;
   month_offset?: number;
+  auto_confirm?: boolean;
 }
 
 function recurringValues(db: Db, input: RecurringInput, selfCategory: number | null) {
@@ -326,7 +327,7 @@ function recurringValues(db: Db, input: RecurringInput, selfCategory: number | n
   if (end_date !== null && end_date < input.start_date) throw new DomainError("The last date can't be before the first.");
   const month_offset = input.month_offset ?? 0;
   if (month_offset !== 0 && month_offset !== -1) throw new DomainError("Pick same month or previous month.");
-  return { type, title, amount: input.amount, category_id: category.id, note: (input.note ?? "").trim(), every, unit, start_date: input.start_date, end_date, month_offset };
+  return { type, title, amount: input.amount, category_id: category.id, note: (input.note ?? "").trim(), every, unit, start_date: input.start_date, end_date, month_offset, auto_confirm: input.auto_confirm ?? false };
 }
 
 export function createRecurring(db: Db, user: User | null, input: RecurringInput): Recurring {

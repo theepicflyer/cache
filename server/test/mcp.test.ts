@@ -206,6 +206,9 @@ test("create, change, pause and delete recurring rules", async () => {
 
   expect((await call("save_recurring", { id, paused: true })).rule.paused).toBe(true);
   expect((await call("save_recurring", { id, paused: false })).rule.paused).toBe(false);
+  expect(made.rule.auto_confirm).toBe(false);
+  expect((await call("save_recurring", { id, auto_confirm: true })).rule.auto_confirm).toBe(true);
+  expect((await call("save_recurring", { id, amount: 36 })).rule.auto_confirm).toBe(true); // kept when not passed
   expect((await call("save_recurring", { id, category_id: pay.id })).rule).toMatchObject({ type: "income", category: { kind: "income" } });
   expect((await call("save_recurring", { id, type: "expense" })).error).toContain("is for income");
   expect((await call("save_recurring", { id, start_date: "2026-13-01" })).error).toBeDefined();

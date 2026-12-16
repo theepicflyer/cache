@@ -34,7 +34,7 @@ fund), so a budget's or fund's `spent` is net of it. `income` is what the income
 categories received, `out` is what budgets and funds spent, and `net` is income
 minus out. `date` is when it happened; `month` is the month it counts toward.
 Every tool except `get_ledger_info` first creates any recurring entries that
-have fallen due. Those entries are `pending: true` until someone confirms them
+have fallen due. Those entries are `pending: true` (unless the rule has `auto_confirm`) until someone confirms them
 (in the app or with `confirm_transactions`), and a pending entry counts toward
 no total: budgets, funds, income, `flow`, `total_expenses` and the rest are
 confirmed figures only.
@@ -48,7 +48,7 @@ Read:
 | `list_transactions` | A page of transactions (filter by `month`, `date_from`/`date_to`, `category_id`, `type`, `pending`, `search`), the total count, `pending_count`, and `total_expenses` and `total_income` of the confirmed ones. Limit is capped at 500. |
 | `get_month_summary` | Per budget category: budget, spent, left, over. Per fund: top-up, spent, month-end balance. Per income category: received. The month's `flow` (income, out, net). Pace for the current month. `pending`: how many recurring entries for the month still wait to be confirmed and what they add up to. |
 | `get_budget_analysis` | Per budget category per month budget and spent, months over, averages, `consistently_over`; monthly totals; fund balance series; `flows`: income, out and net per month with their averages. Running months are `partial` and left out of counts and averages. |
-| `list_recurring` | Recurring rules with type, schedule, next date and the month that entry will count toward. |
+| `list_recurring` | Recurring rules with type, schedule, next date, the month that entry will count toward, and `auto_confirm`. |
 
 Write:
 
@@ -61,7 +61,7 @@ Write:
 | `save_category` | Creates a category, or changes one by `id` (only the fields passed): name, kind, icon, archived, and `monthly_amount` from `from_month` (default the current month) on; funds also `opening_balance` and `target`. Earlier months keep their amounts. |
 | `delete_category` | Deletes a category, or archives it when it has transactions or recurring rules. |
 | `set_monthly_amounts` | Sets several budgets and fund top-ups at once from `from_month` on. |
-| `save_recurring` | Creates a recurring rule, or changes one by `id` (only the fields passed), including pausing and resuming it. Entries already made stay as they are; anything that has fallen due is created at once. |
+| `save_recurring` | Creates a recurring rule, or changes one by `id` (only the fields passed), including pausing and resuming it and `auto_confirm` (its entries are made confirmed instead of pending; default false). Entries already made stay as they are; anything that has fallen due is created at once. |
 | `delete_recurring` | Deletes a rule. Entries it made stay and lose the link. |
 
 Bad input (unknown category, bad date, an amount that is not more than 0 or has

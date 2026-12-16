@@ -105,6 +105,7 @@ const RecurringIn = z.object({
   start_date: z.string(),
   end_date: optionalText,
   month_offset: z.number().int().optional(),
+  auto_confirm: z.boolean().optional(),
 });
 const BudgetsIn = z.object({ from_month: optionalText, amounts: z.record(z.string(), z.string()) });
 

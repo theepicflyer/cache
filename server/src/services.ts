@@ -501,7 +501,8 @@ const MAX_DUE_PER_RUN = 500;
 const INSERT_CHUNK = 50;
 
 /**
- * Create every recurring entry that has fallen due, each one pending until someone confirms it.
+ * Create every recurring entry that has fallen due, each one pending until someone confirms it
+ * (or confirmed already, for an `auto_confirm` rule).
  * Safe to call often: each date is made once.
  */
 export function generateDue(db: Db, today: string): number {
@@ -523,7 +524,7 @@ export function generateDue(db: Db, today: string): number {
             month: monthFor(rule, date),
             note: rule.note,
             recurring_id: rule.id,
-            pending: true,
+            pending: !rule.auto_confirm,
             created_by: rule.created_by,
           })),
           )
