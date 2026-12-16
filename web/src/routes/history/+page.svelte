@@ -7,7 +7,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import Skeleton from '#lib/components/Skeleton.svelte';
 	import TransactionRow from '#lib/components/TransactionRow.svelte';
-	import { addDays, day, money, month, signedMoney, weekRange, weekStart } from '#lib/format.ts';
+	import { addDays, day, month, signedMoney, weekRange, weekStart } from '#lib/format.ts';
 	import { toasts } from '#lib/state.svelte.ts';
 	import type { History } from '#lib/types.ts';
 	import { untrack } from 'svelte';
@@ -71,9 +71,6 @@
 		for (const t of rows) if (!t.pending) t.type === 'income' ? (inn += t.amount) : (out += t.amount);
 		return { out, in: inn };
 	}
-
-	/** A day's net: income in, expenses out (pending entries left out). */
-	const dayTotal = (rows: History['days'][number]['rows']) => rows.reduce((sum, t) => (t.pending ? sum : sum + (t.type === 'income' ? t.amount : -t.amount)), 0);
 
 	/** Older pages load on their own as the end of the list comes near; the button stays for when they don't. */
 	function nearEnd(node: HTMLElement) {
@@ -192,20 +189,16 @@
 					{#each weeks as w (w.start)}
 						{@const name = weekName(w.start)}
 						{@const week = flows(w.days.flatMap((d) => d.rows))}
-						<section class="bh-card bh-card--group" transition:row animate:flip>
+						<section class="bh-card" transition:row animate:flip>
 							<div class="bh-card__head">
 								<h2 class="bh-card__title">{name ?? weekRange(w.start)}</h2>
-								{#if name}<span class="bh-when"><Icon name="calendar" size={14} />{weekRange(w.start)}</span>{/if}
+								{#if name}<span class="week__range">{weekRange(w.start)}</span>{/if}
 							</div>
-							<div class="bh-card__items">
+							<div>
 								{#each w.days as d (d.date)}
-									{@const total = dayTotal(d.rows)}
-									<div class="bh-card bh-card--inner day-card" transition:row animate:flip>
-										<h3 class="day">
-											<Icon name="calendar" size={16} />{d.date === data.today ? 'Today' : day(d.date)}
-											<span class="day__total" class:in-text={total > 0}>{total > 0 ? `+${money(total)}` : money(total)}</span>
-										</h3>
-										{#each d.rows as txn (txn.id)}<div class="txn" transition:row animate:flip><TransactionRow {txn} /></div>{/each}
+									<div class="day-rows" transition:row animate:flip>
+										<h3 class="sr-only">{d.date === data.today ? 'Today' : day(d.date)}</h3>
+										{#each d.rows as txn, i (txn.id)}<div class="txn" transition:row animate:flip><TransactionRow {txn} lead={i ? 'blank' : 'weekday'} /></div>{/each}
 									</div>
 								{/each}
 							</div>

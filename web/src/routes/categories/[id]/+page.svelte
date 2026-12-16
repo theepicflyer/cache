@@ -145,7 +145,7 @@
 			</div>
 			{#if data.recent.length}
 				<div class="list list--flat">
-					{#each data.recent.slice(0, LATEST) as txn (txn.id)}<TransactionRow {txn} showDate />{/each}
+					{#each data.recent.slice(0, LATEST) as txn (txn.id)}<TransactionRow {txn} />{/each}
 				</div>
 			{:else}
 				<Empty who={null} title="Nothing yet">Transactions in {cat.name} show up here.</Empty>
