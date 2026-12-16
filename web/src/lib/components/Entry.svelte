@@ -9,11 +9,13 @@
 	import { goto, pushState } from '$app/navigation';
 	import { ApiError, changes, del, dragToDismiss, fade, get, haptic, patch, post, sheet } from 'warren/web';
 	import { calendarDays, daysAgo, localToday, shortDate, weekday } from '#lib/entry/dates.ts';
-	import { addDays, addMonths, day, month as monthText, monthOf, signedMoney } from '#lib/format.ts';
+	import { addDays, addMonths, month as monthText, monthOf, rowMoney, signedMoney } from '#lib/format.ts';
 	import { entry, toasts } from '#lib/state.svelte.ts';
 	import type { Category, EntryData, Saved, Txn, TxnType, Unit } from '#lib/types.ts';
 	import { flushSync, onMount, tick, untrack } from 'svelte';
+	import CategoryPill from './CategoryPill.svelte';
 	import CategoryTile from './CategoryTile.svelte';
+	import DateChip from './DateChip.svelte';
 	import Icon from './Icon.svelte';
 
 	type Page = 'amount' | 'title' | 'category' | 'review' | 'date' | 'month' | 'note';
@@ -498,15 +500,12 @@
 							<li>
 								<!-- the same row as everywhere else; pointerdown keeps the keyboard from bouncing before the page changes -->
 								<button type="button" class="spend" onpointerdown={(e) => e.preventDefault()} onclick={() => suggest(m)}>
-									{#if c}<CategoryTile category={c} />{/if}
+									<DateChip date={m.d} />
 									<span class="spend__text">
 										<span class="spend__title">{m.t}</span>
-										{#if c}<span class="spend__sub"><span class="cat-pill">{c.name}</span></span>{/if}
+										{#if c}<span class="spend__sub"><CategoryPill category={c} /></span>{/if}
 									</span>
-									<span class="bh-row__end">
-										<span class="spend__amount" class:is-in={m.y === 'income'}>{signedMoney(m.a, m.y || 'expense')}</span>
-										<span class="bh-when"><Icon name="calendar" size={14} />{day(m.d)}</span>
-									</span>
+									<span class="spend__amount" class:is-in={m.y === 'income'}>{rowMoney(m.a, m.y || 'expense')}</span>
 								</button>
 							</li>
 						{/each}

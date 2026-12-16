@@ -23,6 +23,17 @@ export function signedMoney(cents: number, type: TxnType): string {
 	return (type === 'income' ? '+' : MINUS) + plain(cents);
 }
 
+/** A row's amount: `$5.00` for an expense, `+$5.00` for income. Money out is the default, so it carries no sign. */
+export function rowMoney(cents: number, type: TxnType): string {
+	return (type === 'income' ? '+' : '') + plain(cents);
+}
+
+/** Whole dollars for a summary: `$1,235`, `−$5`. Cents stay in rows, where they identify a transaction. */
+export function dollars(cents: number): string {
+	const whole = Math.round(Math.abs(cents) / 100).toLocaleString('en-US');
+	return (Math.round(cents / 100) < 0 ? MINUS : '') + `$${whole}`;
+}
+
 /** Cents as the text of an amount input: `12.50`, or `12` when whole. */
 export function amountText(cents: number | null | undefined): string {
 	if (cents === null || cents === undefined) return '';

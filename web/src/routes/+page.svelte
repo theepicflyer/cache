@@ -3,7 +3,8 @@
 	import { page } from '$app/state';
 	import { changes, haptic, loaded, post, query } from 'warren/web';
 	import CategoryGlyph from '#lib/components/CategoryGlyph.svelte';
-	import CategoryTile from '#lib/components/CategoryTile.svelte';
+	import CategoryPill from '#lib/components/CategoryPill.svelte';
+	import DateChip from '#lib/components/DateChip.svelte';
 	import Empty from '#lib/components/Empty.svelte';
 	import { Habitat } from 'warren/burrow';
 	import Icon from '#lib/components/Icon.svelte';
@@ -12,7 +13,7 @@
 	import Ring from '#lib/components/Ring.svelte';
 	import Skeleton from '#lib/components/Skeleton.svelte';
 	import TransactionRow from '#lib/components/TransactionRow.svelte';
-	import { day, money, month, signedMoney } from '#lib/format.ts';
+	import { dollars, money, month, rowMoney } from '#lib/format.ts';
 	import { settle } from '#lib/motion.svelte.ts';
 	import { entry, toasts } from '#lib/state.svelte.ts';
 	import type { BudgetLine, FundLine, Home, Saved } from '#lib/types.ts';
@@ -45,6 +46,8 @@
 	const used = (b: BudgetLine) => (b.budget > 0 ? Math.max(0, b.spent) / b.budget : b.spent > 0 ? 2 : 0);
 	/** How far a fund is to its target, or null without one. */
 	const toTarget = (f: FundLine) => (f.category.target ? Math.max(0, f.balance) / f.category.target : null);
+	/** Spending well ahead of how far through the month we are: the figure turns sunny before it goes over. */
+	const tight = (b: BudgetLine) => status?.elapsed != null && b.budget > 0 && b.spent <= b.budget && b.spent / b.budget > status.elapsed + 0.15;
 	const LATEST = 5;
 
 	/** Confirm every recurring entry waiting on Home, so they all count. */
@@ -102,7 +105,7 @@
 							<h2 class="bh-card__title section-title" id="pending-title">To confirm</h2>
 						</div>
 						<div class="list list--flat">
-							{#each data.pending as txn (txn.id)}<TransactionRow {txn} showDate />{/each}
+							{#each data.pending as txn (txn.id)}<TransactionRow {txn} />{/each}
 						</div>
 						{#if data.pending.length > 1}
 							<div class="bh-card__tray">
@@ -122,12 +125,8 @@
 							{#each status.budgets as b (b.category.id)}
 								<a class="ring-cell wn-press" href="/history{query({ category: b.category.id, month: data.month })}">
 									<Ring value={used(b)} label="{b.category.name}: {money(b.spent)} spent of {money(b.budget)}"><CategoryGlyph category={b.category} size={24} /></Ring>
-									<span class="ring-cell__name">{b.category.name}</span>
-									{#if b.left < 0}
-										<span class="ring-cell__left is-over">{money(-b.left)} over</span>
-									{:else}
-										<span class="ring-cell__left">{money(b.left)} left</span>
-									{/if}
+									<span class="ring-cell__fig num" class:is-over={b.left < 0} class:is-tight={tight(b)}><b>{dollars(b.spent)}</b>/{dollars(b.budget)}</span>
+									<span class="ring-cell__label">{b.category.name}</span>
 								</a>
 							{/each}
 						</div>
@@ -174,15 +173,12 @@
 						<div class="list list--flat">
 							{#each data.upcoming as { date, rule } (rule.id + date)}
 								<a class="spend wn-press" href="/recurring/{rule.id}">
-									<CategoryTile category={rule.category} />
+									<DateChip {date} />
 									<span class="spend__text">
 										<span class="spend__title">{rule.title}</span>
-										<span class="spend__sub"><span class="cat-pill">{rule.category.name}</span><span class="spend__freq"><Icon name="repeat" size={14} />{rule.frequency}</span></span>
+										<span class="spend__sub"><CategoryPill category={rule.category} /></span>
 									</span>
-									<span class="bh-row__end">
-										<span class="spend__amount" class:is-in={rule.type === 'income'}>{signedMoney(rule.amount, rule.type)}</span>
-										<span class="bh-when"><Icon name="calendar" size={14} />{day(date)}</span>
-									</span>
+									<span class="spend__amount" class:is-in={rule.type === 'income'}>{rowMoney(rule.amount, rule.type)}</span>
 								</a>
 							{/each}
 						</div>
@@ -196,7 +192,7 @@
 					</div>
 					{#if data.recent.length}
 						<div class="list list--flat">
-							{#each data.recent.slice(0, LATEST) as txn (txn.id)}<TransactionRow {txn} showDate />{/each}
+							{#each data.recent.slice(0, LATEST) as txn (txn.id)}<TransactionRow {txn} />{/each}
 						</div>
 					{:else}
 						<Empty who="kacang" mood="sleepy" title="Nothing spent yet">What you add for {month(data.month, 'name')} shows up here.</Empty>
