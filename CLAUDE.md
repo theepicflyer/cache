@@ -23,6 +23,7 @@ npm run seed                           # fill an empty ledger with made-up data
 npm run db:generate                    # after editing src/schema.ts
 cd web && npm install && npm run dev   # vite on :5173, proxying /api, /auth, /oauth, /mcp to :8000
 npm run check && npm run build         # the server serves web/build
+npm run screenshot -- / /history       # in web/: PNGs of pages with made-up data, in screenshots/ (--dark, --size 1280x860)
 ```
 
 ## The ledger (`server/src/`)
@@ -87,5 +88,7 @@ A release is how work reaches production: the production server polls for new re
 - **Manual steps go under `## Deploy actions` in the PR description**: a new or changed env var, a Pocket ID change, data to fix, anything the server can't do by just pulling the image and restarting (migrations run on start). The deployer holds any release whose notes contain that heading until a human does the steps. Omit the heading when there is nothing to do.
 - Destructive or multi-step upgrades also get a playbook in `MIGRATIONS.md`, referenced from the PR's Deploy actions.
 - Don't hand-create releases or tags.
+
+Use `npm run screenshot` to look at UI work and to show the change in its PR.
 
 Keep README.md, this file and docs/MCP.md current when behaviour changes.
