@@ -164,7 +164,27 @@ test("recurring: previous-month bills, paused and ended rules, recurring income"
     ["Transit bill", "2026-06-10", "2026-05", "expense"],
     ["Pay", "2026-06-25", "2026-06", "income"],
   ]);
+  // recurring entries are pending: listed, but they count toward nothing until confirmed
+  expect(rows.every((t) => t.pending)).toBe(true);
+  expect(new services.Book(db).received(pay.id, "2026-06")).toBe(0);
+  expect(services.pendingTransactions(db).map((t) => t.date)).toEqual(["2026-01-05", "2026-05-25", "2026-06-10", "2026-06-25"]);
+  const june = rows.filter((t) => t.title === "Pay" && t.month === "2026-06").map((t) => t.id);
+  expect(ledger.confirmTransactions(db, june).map((t) => t.id)).toEqual(june);
+  expect(ledger.confirmTransactions(db, june)).toEqual([]); // already confirmed
   expect(new services.Book(db).received(pay.id, "2026-06")).toBe($(3000));
+  expect(() => ledger.confirmTransactions(db, [99999])).toThrow("no transaction");
+  // an edit keeps a pending entry pending unless it confirms it too
+  const transit = rows.find((t) => t.title === "Transit bill")!;
+  const edit = { amount: $(99), category_id: bills.id, title: transit.title, date: transit.date, month: transit.month };
+  expect(ledger.updateTransaction(db, transit.id, edit).pending).toBe(true);
+  expect(new services.Book(db).spent(bills.id, "2026-05")).toBe(0);
+  expect(ledger.updateTransaction(db, transit.id, edit, { confirm: true }).pending).toBe(false);
+  expect(new services.Book(db).spent(bills.id, "2026-05")).toBe($(99));
+  // an auto_confirm rule's entries count at once
+  ledger.createRecurring(db, null, { type: "income", title: "Bonus", amount: $(500), category_id: pay.id, start_date: "2026-06-25", auto_confirm: true });
+  services.generateDue(db, "2026-06-25");
+  expect(db.select().from(transactions).where(eq(transactions.title, "Bonus")).get()!.pending).toBe(false);
+  expect(new services.Book(db).received(pay.id, "2026-06")).toBe($(3500));
 
   // resuming skips what fell due while paused; today's entry is still made
   ledger.toggleRecurring(db, paused.id, "2026-07-05");
@@ -181,7 +201,9 @@ test("adding a transaction with repeat starts a rule that picks up from the next
   const rule = ledger.getRecurring(db, first.recurring_id!);
   expect(rule).toMatchObject({ title: "Music", unit: "month", start_date: "2026-03-10", last_generated: "2026-03-10", month_offset: -1 });
   expect(services.generateDue(db, "2026-04-10")).toBe(1);
-  expect(db.select().from(transactions).all().map((t) => [t.date, t.month])).toEqual([["2026-03-10", "2026-02"], ["2026-04-10", "2026-03"]]);
+  // the entry typed in counts at once; the ones the rule makes wait to be confirmed
+  expect(db.select().from(transactions).all().map((t) => [t.date, t.month, t.pending])).toEqual([["2026-03-10", "2026-02", false], ["2026-04-10", "2026-03", true]]);
+  expect(services.titleSuggestions(db)).toHaveLength(1);
 });
 
 test("categories: unique names, guessed icons, archive instead of delete when used", () => {

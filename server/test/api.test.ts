@@ -3,6 +3,7 @@ import * as ledger from "../src/ledger.js";
 import { money, parseCents, plain, signedMoney } from "../src/money.js";
 import { today } from "../src/months.js";
 import { seedLedger } from "../src/seed.js";
+import * as services from "../src/services.js";
 import { testCache } from "./helpers.js";
 
 test("money parses what people type and prints one way", () => {
@@ -194,4 +195,35 @@ test("recurring rules: create, list with monthly totals, pause, delete", async (
   const kept = (await alice.get("/api/history?q=Rent")).days[0].rows[0];
   expect([kept.title, kept.recurring_id, kept.recurring_title]).toEqual(["Rent", null, ""]);
   expect((await alice.get("/api/home")).upcoming.map((u: any) => u.rule.title)).toEqual(["Pay"]);
+});
+
+test("recurring entries wait on Home until someone confirms, edits or skips them", async () => {
+  const cache = testCache();
+  const bills = cache.category("Bills", "budget", 3000);
+  const pay = cache.category("Salary", "income");
+  const alice = await cache.as("Alice");
+  const now = today("Asia/Singapore");
+  for (const [title, category, type] of [["Rent", bills.id, "expense"], ["Water", bills.id, "expense"], ["Pay", pay.id, "income"]] as const) {
+    await alice.send("POST", "/api/recurring", { type, title, amount: "100", category, start_date: now });
+  }
+  const home = await alice.get("/api/home");
+  expect(home.pending.map((t: any) => [t.title, t.pending])).toEqual([["Rent", true], ["Water", true], ["Pay", true]]);
+  expect([home.status.total_spent, home.status.income]).toEqual([0, 0]);
+  const history = await alice.get("/api/history");
+  expect([history.count, history.spent, history.received]).toEqual([3, 0, 0]);
+  const [rent, water, salary] = ["Rent", "Water", "Pay"].map((t) => home.pending.find((p: any) => p.title === t));
+
+  // a tick confirms; editing can confirm in the same step; deleting skips that occurrence
+  expect((await alice.send("POST", "/api/transactions/confirm", { ids: [rent.id] })).body).toMatchObject({ confirmed: [rent.id], toast: "Rent confirmed: \u2212$100.00" });
+  expect((await alice.send("POST", "/api/transactions/confirm", { ids: [rent.id] })).body.toast).toBe("Already confirmed");
+  expect((await alice.req("POST", "/api/transactions/confirm", { ids: [99999] })).status).toBe(404);
+  const edit = { amount: "120", title: "Water", category: bills.id, date: water.date };
+  expect((await alice.send("PATCH", `/api/transactions/${water.id}`, edit)).body).toMatchObject({ spend: { pending: true }, toast: "Water updated: \u2212$120.00" });
+  expect((await alice.send("PATCH", `/api/transactions/${water.id}`, { ...edit, confirm: true })).body).toMatchObject({ spend: { pending: false }, toast: "Water confirmed: \u2212$120.00" });
+  expect((await alice.send("DELETE", `/api/transactions/${salary.id}`)).body.toast).toBe("Pay skipped");
+
+  const after = await alice.get("/api/home");
+  expect([after.pending, after.status.total_spent, after.status.income]).toEqual([[], 22000, 0]);
+  expect((await alice.get(`/api/home?month=${after.prev_month}`)).pending).toEqual([]);
+  expect(services.generateDue(cache.db, now)).toBe(0); // the skipped one doesn't come back
 });

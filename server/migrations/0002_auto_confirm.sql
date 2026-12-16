@@ -1,0 +1,1 @@
+ALTER TABLE `recurring` ADD `auto_confirm` integer DEFAULT false NOT NULL;

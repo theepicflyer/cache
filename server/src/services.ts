@@ -6,12 +6,15 @@
  *
  * Budgets and funds answer different questions (did spending stay under budget; what is saved),
  * so they are kept apart everywhere: Home's ring and "left" are budgets only.
+ *
+ * Every figure here counts confirmed transactions only. A recurring rule's entries are pending until
+ * someone confirms them, and until then they are listed but change no budget, fund or total.
  */
 import { and, asc, count, desc, eq, gte, inArray, lte, max, sql } from "drizzle-orm";
 import type { Db } from "warren/server";
 import { roundHalfEven } from "./money.js";
 import { addDays, addMonths, addMonthsToDay, daysInMonth, monthOf, monthRange } from "./months.js";
-import { categories, type Category, monthly_amounts, recurring, type Recurring, transactions, type Type } from "./schema.js";
+import { categories, type Category, monthly_amounts, recurring, type Recurring, transactions, type Transaction, type Type } from "./schema.js";
 
 /** Net spend of a transaction row: the amount for an expense, minus it for income. */
 const net = sql<number>`sum(case when ${transactions.type} = 'income' then -${transactions.amount} else ${transactions.amount} end)`;
@@ -34,9 +37,11 @@ export class Book {
       this.amounts.set(row.category_id, [...(this.amounts.get(row.category_id) ?? []), row.amount]);
     }
     // Net spend per (category, month). For an income category it is negative: `received` flips the sign.
+    // Pending entries (made by a recurring rule, not yet confirmed) count toward nothing.
     const rows = db
       .select({ category_id: transactions.category_id, month: transactions.month, total: net })
       .from(transactions)
+      .where(eq(transactions.pending, false))
       .groupBy(transactions.category_id, transactions.month)
       .orderBy(asc(transactions.month))
       .all();
@@ -427,6 +432,7 @@ export function titleSuggestions(db: Db, limit = 300): { t: string; c: number; y
   const latest = db
     .select({ id: max(transactions.id) })
     .from(transactions)
+    .where(eq(transactions.pending, false))
     .groupBy(transactions.title)
     .orderBy(desc(max(transactions.id)))
     .limit(limit)
@@ -494,7 +500,11 @@ export function frequencyLabel(rule: Pick<Recurring, "every" | "unit">): string 
 const MAX_DUE_PER_RUN = 500;
 const INSERT_CHUNK = 50;
 
-/** Create every recurring entry that has fallen due. Safe to call often: each date is made once. */
+/**
+ * Create every recurring entry that has fallen due, each one pending until someone confirms it
+ * (or confirmed already, for an `auto_confirm` rule).
+ * Safe to call often: each date is made once.
+ */
 export function generateDue(db: Db, today: string): number {
   return db.transaction((tx) => {
     let created = 0;
@@ -514,6 +524,7 @@ export function generateDue(db: Db, today: string): number {
             month: monthFor(rule, date),
             note: rule.note,
             recurring_id: rule.id,
+            pending: !rule.auto_confirm,
             created_by: rule.created_by,
           })),
           )
@@ -524,6 +535,16 @@ export function generateDue(db: Db, today: string): number {
     }
     return created;
   });
+}
+
+/** Entries waiting to be confirmed, oldest date first. */
+export function pendingTransactions(db: Db): Transaction[] {
+  return db
+    .select()
+    .from(transactions)
+    .where(eq(transactions.pending, true))
+    .orderBy(asc(transactions.date), asc(transactions.created_at), asc(transactions.id))
+    .all();
 }
 
 /** Recurring entries due after today up to `until`, soonest first. */

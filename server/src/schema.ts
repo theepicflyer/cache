@@ -72,7 +72,7 @@ export const monthly_amounts = sqliteTable(
 /**
  * A schedule that creates transactions as they fall due: every `every` units from `start_date`.
  * Nothing is created ahead of time, so editing a rule changes every entry still to come and
- * nothing already made. `last_generated` belongs to `generateDue`; nothing else writes it except
+ * nothing already made. Each entry it makes is pending until someone confirms it, unless the rule is `auto_confirm`. `last_generated` belongs to `generateDue`; nothing else writes it except
  * resuming a paused rule.
  */
 export const recurring = sqliteTable("recurring", {
@@ -91,6 +91,8 @@ export const recurring = sqliteTable("recurring", {
   /** 0: counts toward the month of its date. -1: the month before (a bill that arrives late). */
   month_offset: integer("month_offset").notNull().default(0),
   paused: integer("paused", { mode: "boolean" }).notNull().default(false),
+  /** Its entries are made confirmed instead of pending (a salary, say). */
+  auto_confirm: integer("auto_confirm", { mode: "boolean" }).notNull().default(false),
   last_generated: text("last_generated"),
   created_by: integer("created_by").references(() => warren.users.id, { onDelete: "set null" }),
   created_at: created_at(),
@@ -117,6 +119,11 @@ export const transactions = sqliteTable(
     month: text("month").notNull(),
     note: text("note").notNull().default(""),
     recurring_id: integer("recurring_id").references(() => recurring.id, { onDelete: "set null" }),
+    /**
+     * Made by a recurring rule and not yet confirmed by anyone. A pending entry is shown, marked, but
+     * counts toward nothing (budgets, funds, income, totals) until someone confirms it.
+     */
+    pending: integer("pending", { mode: "boolean" }).notNull().default(false),
     created_by: integer("created_by").references(() => warren.users.id, { onDelete: "set null" }),
     created_at: created_at(),
     updated_at: updated_at(),

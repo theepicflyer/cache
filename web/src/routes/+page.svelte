@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { replaceState } from '$app/navigation';
 	import { page } from '$app/state';
-	import { loaded, query } from 'warren/web';
+	import { changes, haptic, loaded, post, query } from 'warren/web';
 	import CategoryGlyph from '#lib/components/CategoryGlyph.svelte';
 	import CategoryTile from '#lib/components/CategoryTile.svelte';
 	import Empty from '#lib/components/Empty.svelte';
@@ -14,8 +14,8 @@
 	import TransactionRow from '#lib/components/TransactionRow.svelte';
 	import { day, money, month, signedMoney } from '#lib/format.ts';
 	import { settle } from '#lib/motion.svelte.ts';
-	import { entry } from '#lib/state.svelte.ts';
-	import type { BudgetLine, FundLine, Home } from '#lib/types.ts';
+	import { entry, toasts } from '#lib/state.svelte.ts';
+	import type { BudgetLine, FundLine, Home, Saved } from '#lib/types.ts';
 	import { onMount } from 'svelte';
 
 	const home = loaded<Home>(() => `/api/home${query({ month: page.url.searchParams.get('month') })}`);
@@ -46,6 +46,24 @@
 	/** How far a fund is to its target, or null without one. */
 	const toTarget = (f: FundLine) => (f.category.target ? Math.max(0, f.balance) / f.category.target : null);
 	const LATEST = 5;
+
+	/** Confirm every recurring entry waiting on Home, so they all count. */
+	let confirming = $state(false);
+	async function confirmAll() {
+		if (!data || confirming) return;
+		confirming = true;
+		try {
+			const res = await post<Saved>('/api/transactions/confirm', { ids: data.pending.map((t) => t.id) });
+			haptic('success');
+			changes.changed();
+			toasts.show(res.toast, { mood: 'happy' });
+		} catch (err) {
+			haptic('warning');
+			toasts.error(err);
+		} finally {
+			confirming = false;
+		}
+	}
 </script>
 
 <svelte:head><title>{data ? month(data.month) : 'Home'} · Cache</title></svelte:head>
@@ -78,6 +96,22 @@
 	{:else}
 		<div class="cols" bind:this={body}>
 			<div class="stack">
+				{#if data.pending.length}
+					<section class="bh-card" aria-labelledby="pending-title">
+						<div class="bh-card__head">
+							<h2 class="bh-card__title section-title" id="pending-title">To confirm</h2>
+						</div>
+						<div class="list list--flat">
+							{#each data.pending as txn (txn.id)}<TransactionRow {txn} showDate />{/each}
+						</div>
+						{#if data.pending.length > 1}
+							<div class="bh-card__tray">
+								<button type="button" class="bh-btn bh-btn--primary wn-press" disabled={confirming} onclick={confirmAll}><Icon name="check" size={20} /> Confirm all {data.pending.length}</button>
+							</div>
+						{/if}
+					</section>
+				{/if}
+
 				{#if status.budgets.length}
 					<section class="bh-card" aria-labelledby="budgets-title">
 						<div class="bh-card__head">

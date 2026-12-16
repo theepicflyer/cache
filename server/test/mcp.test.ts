@@ -42,7 +42,7 @@ async function call(name: string, args: unknown = {}): Promise<any> {
 test("the tools are listed, with reads marked read-only", async () => {
   const tools = (await rpc("tools/list", {})).result.tools;
   expect(Object.fromEntries(tools.map((t: any) => [t.name, t.annotations.readOnlyHint]))).toEqual({
-    add_transaction: false, delete_category: false, delete_recurring: false, delete_transaction: false, get_budget_analysis: true,
+    add_transaction: false, confirm_transactions: false, delete_category: false, delete_recurring: false, delete_transaction: false, get_budget_analysis: true,
     get_ledger_info: true, get_month_summary: true, list_categories: true, list_recurring: true, list_transactions: true,
     save_category: false, save_recurring: false, set_monthly_amounts: false, update_transaction: false,
   });
@@ -136,7 +136,24 @@ test("month summary, analysis and recurring rules", async () => {
   // reading the list created today's entry, as opening the app would
   expect(rules[0]).toMatchObject({ title: "Transit bill", amount: "96.40", frequency: "Monthly", counts_toward: "previous month", last_created: NOW, paused: false });
   expect(rules[0].next_date > NOW).toBe(true);
-  expect((await call("list_transactions", { search: "transit" })).transactions[0]).toMatchObject({ recurring_id: rules[0].id, created_by: null });
+  const transit = (await call("list_transactions", { search: "transit" })).transactions[0];
+  expect(transit).toMatchObject({ recurring_id: rules[0].id, created_by: null, pending: true });
+
+  // the recurring entry is pending: listed, counted apart, and in no total until it is confirmed
+  const owed = await call("list_transactions", { pending: true });
+  expect([owed.total, owed.pending_count, owed.total_expenses]).toEqual([1, 1, "0.00"]);
+  expect((await call("list_transactions", { pending: false })).pending_count).toBe(0);
+  const before = await call("get_month_summary", { month: transit.month });
+  expect(before.pending).toEqual({ count: 1, expenses: "96.40", income: "0.00" });
+  const spentBefore = before.budget_totals.spent;
+  const confirmed = await call("confirm_transactions", { ids: [transit.id, transit.id] });
+  expect(confirmed.confirmed.map((t: any) => [t.id, t.pending])).toEqual([[transit.id, false]]);
+  expect(confirmed.already_confirmed).toEqual([]);
+  expect((await call("confirm_transactions", { ids: [transit.id] })).already_confirmed).toEqual([transit.id]);
+  expect((await call("confirm_transactions", { ids: [99999] })).error).toContain("no transaction");
+  const after = await call("get_month_summary", { month: transit.month });
+  expect(after.pending.count).toBe(0);
+  expect(Number(after.budget_totals.spent) - Number(spentBefore)).toBeCloseTo(96.4);
 });
 
 test("create, change and delete categories and their monthly amounts", async () => {
@@ -189,6 +206,9 @@ test("create, change, pause and delete recurring rules", async () => {
 
   expect((await call("save_recurring", { id, paused: true })).rule.paused).toBe(true);
   expect((await call("save_recurring", { id, paused: false })).rule.paused).toBe(false);
+  expect(made.rule.auto_confirm).toBe(false);
+  expect((await call("save_recurring", { id, auto_confirm: true })).rule.auto_confirm).toBe(true);
+  expect((await call("save_recurring", { id, amount: 36 })).rule.auto_confirm).toBe(true); // kept when not passed
   expect((await call("save_recurring", { id, category_id: pay.id })).rule).toMatchObject({ type: "income", category: { kind: "income" } });
   expect((await call("save_recurring", { id, type: "expense" })).error).toContain("is for income");
   expect((await call("save_recurring", { id, start_date: "2026-13-01" })).error).toBeDefined();

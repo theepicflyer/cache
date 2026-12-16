@@ -28,7 +28,10 @@ export const INSTRUCTIONS =
   "counts toward (normally the date's month). Call get_ledger_info first for " +
   "today's date and these conventions; look up category ids with list_categories " +
   "before add_transaction. Categories, their monthly amounts and recurring rules " +
-  "can be changed too (save_category, set_monthly_amounts, save_recurring).";
+  "can be changed too (save_category, set_monthly_amounts, save_recurring). " +
+  "Transactions made by a recurring rule start out pending: they are listed but " +
+  "count toward no budget, fund or total until someone confirms them " +
+  "(confirm_transactions).";
 
 const MAX_LIMIT = 500;
 const MAX_ANALYSIS_MONTHS = 36;
@@ -127,6 +130,7 @@ function transactionOut(db: Db, tx: Transaction, people: Map<number, User>) {
     category: { id: category.id, name: category.name, kind: category.kind },
     note: tx.note,
     recurring_id: tx.recurring_id,
+    pending: tx.pending,
     created_by: tx.created_by === null ? null : person(people.get(tx.created_by)),
   };
 }
@@ -162,6 +166,7 @@ function ruleOut(db: Db, rule: Recurring) {
     counts_toward: rule.month_offset === -1 ? "previous month" : "same month",
     month_offset: rule.month_offset,
     paused: rule.paused,
+    auto_confirm: rule.auto_confirm,
     last_created: rule.last_generated,
   };
 }
@@ -180,6 +185,18 @@ function categoryMonth(db: Db, category: Category, month: string) {
   }
   const budget = book.amount(category.id, month);
   return { ...base, budget: plain(budget), spent: plain(spent), left: plain(budget - spent), over: spent > budget };
+}
+
+/** How many of a month's transactions are pending, and what they add up to. */
+function pendingIn(db: Db, month: string) {
+  const rows = db
+    .select({ type: transactions.type, n: count(), total: sql<number>`sum(${transactions.amount})` })
+    .from(transactions)
+    .where(and(eq(transactions.month, month), eq(transactions.pending, true)))
+    .groupBy(transactions.type)
+    .all();
+  const of = (type: Type) => rows.find((r) => r.type === type);
+  return { count: rows.reduce((s, r) => s + r.n, 0), expenses: plain(of("expense")?.total ?? 0), income: plain(of("income")?.total ?? 0) };
 }
 
 const cellOut = (c: services.Cell) => ({ month: c.month, budget: plain(c.budget), spent: plain(c.spent), over: c.over, partial: c.partial });
@@ -233,7 +250,10 @@ export function cacheTools(timezone: string, users: (db: Db) => Map<number, User
             },
             monthly_amount:
               "A budget category's budget (or a fund's top-up) for a month. Changes apply from a given month on; earlier months keep the amount they had. Income categories have none.",
-            recurring: "Recurring rules create their transaction on each scheduled date once it arrives; nothing is created ahead of time.",
+            recurring:
+              "Recurring rules create their transaction on each scheduled date once it arrives; nothing is created ahead of time. Each one is created pending.",
+            pending:
+              "A transaction a recurring rule created that nobody has confirmed yet. It is listed (pending: true) but counts toward nothing: not budgets, funds, income, totals or analysis. confirm_transactions makes it count; deleting it skips that occurrence. Transactions added by hand are never pending.",
           },
         };
       },
@@ -273,7 +293,9 @@ export function cacheTools(timezone: string, users: (db: Db) => Map<number, User
         "minus total_income), has_more, and the page of transactions. Each has id, date (when it happened), month " +
         '(the month it counts toward), title, type ("expense" or "income"; income in a budget or fund category is ' +
         "money back), amount (always positive), category, note, recurring_id (the recurring rule that created it, " +
-        "or null) and created_by.",
+        "or null), pending (created by a recurring rule and not yet confirmed) and created_by.\n\nPending " +
+        "transactions are listed but left out of total_expenses and total_income; pending_count says how many of " +
+        "the matches are pending.",
       input: z.strictObject({
         month: z.string().optional().describe('"YYYY-MM"; only transactions that count toward this month. Use this (not dates) to see what a month\'s budgets were spent on.'),
         date_from: z.string().optional().describe('"YYYY-MM-DD"; only transactions dated on or after this day.'),
@@ -281,6 +303,7 @@ export function cacheTools(timezone: string, users: (db: Db) => Map<number, User
         category_id: z.number().int().optional().describe("Only this category (ids from list_categories)."),
         type: z.string().optional().describe('"expense" or "income"; only transactions of this type.'),
         search: z.string().optional().describe("Case-insensitive text to find in the title or note."),
+        pending: z.boolean().optional().describe("true: only pending transactions (made by a recurring rule, not yet confirmed); false: only confirmed ones."),
         limit: z.number().int().default(100).describe("Page size, default 100, at most 500."),
         offset: z.number().int().default(0).describe("How many matching transactions to skip, for paging."),
       }),
@@ -302,6 +325,7 @@ export function cacheTools(timezone: string, users: (db: Db) => Map<number, User
           const pattern = `%${args.search.trim().replace(/[\\%_]/g, "\\$&")}%`;
           where.push(or(sql`${transactions.title} like ${pattern} escape '\\'`, sql`${transactions.note} like ${pattern} escape '\\'`));
         }
+        if (args.pending !== undefined) where.push(eq(transactions.pending, args.pending));
         if (args.offset < 0) throw new DomainError("offset must be 0 or more.");
         const limit = Math.max(1, Math.min(args.limit, MAX_LIMIT));
         const filter = and(...where);
@@ -317,12 +341,20 @@ export function cacheTools(timezone: string, users: (db: Db) => Map<number, User
           .all()
           .map((tx) => transactionOut(db, tx, people));
         const sums = new Map(
-          db.select({ type: transactions.type, total: sql<number>`sum(${transactions.amount})` }).from(transactions).where(filter).groupBy(transactions.type).all().map((r) => [r.type, r.total]),
+          db
+            .select({ type: transactions.type, total: sql<number>`sum(${transactions.amount})` })
+            .from(transactions)
+            .where(and(filter, eq(transactions.pending, false)))
+            .groupBy(transactions.type)
+            .all()
+            .map((r) => [r.type, r.total]),
         );
+        const pendingCount = db.select({ n: count() }).from(transactions).where(and(filter, eq(transactions.pending, true))).get()!.n;
         return {
           total,
           total_expenses: plain(sums.get("expense") ?? 0),
           total_income: plain(sums.get("income") ?? 0),
+          pending_count: pendingCount,
           limit,
           offset: args.offset,
           has_more: args.offset + page.length < total,
@@ -341,7 +373,9 @@ export function cacheTools(timezone: string, users: (db: Db) => Map<number, User
         "balance at the end of the month); incomes: for each income category, received; and flow: income (received " +
         "by all income categories), out (spent from budgets and funds, net of money back) and net (income minus " +
         "out). Everything counts by the month a transaction counts toward, not its date. Fund spending is not part " +
-        "of budget_totals. Archived categories only appear when they have transactions that month. For the current " +
+        "of budget_totals. Archived categories only appear when they have transactions that month. Only confirmed " +
+        "transactions count; pending gives the count and sums of the month's pending ones (made by a recurring " +
+        "rule, not yet confirmed), which are in none of the figures above. For the current " +
         "month it also returns days_left, elapsed (share of the month gone, 0-1) and, in budget_totals, " +
         "ahead_of_pace (a larger share of the total budget is spent than the share of the month that has passed).",
       input: z.strictObject({ month: z.string().optional().describe('"YYYY-MM"; defaults to the current month.') }),
@@ -383,6 +417,7 @@ export function cacheTools(timezone: string, users: (db: Db) => Map<number, User
           fund_spent_total: plain(status.fund_spent),
           incomes: status.incomes.map((line) => ({ category_id: line.category.id, name: line.category.name, received: plain(line.received) })),
           flow: flowOut(status.income, status.out),
+          pending: pendingIn(ctx.db, month),
           ...(current ? { days_left: status.days_left, elapsed: Math.round(status.elapsed! * 100) / 100 } : {}),
         };
       },
@@ -458,12 +493,14 @@ export function cacheTools(timezone: string, users: (db: Db) => Map<number, User
       name: "list_recurring",
       description:
         "List the recurring rules (subscriptions, bills, allowances, salary). A rule creates its transaction on " +
-        "each date of its schedule once that date arrives; nothing is created ahead of time.\n\nEach rule has its " +
+        "each date of its schedule once that date arrives; nothing is created ahead of time. Each transaction it " +
+        "creates is pending until someone confirms it (confirm_transactions), unless the rule has auto_confirm.\n\nEach rule has its " +
         'title, type ("expense" or "income", as in add_transaction), amount, category and note; its schedule ' +
         "(every N week/month/year from start_date, until end_date if set); next_date (when it will create its " +
         'next transaction; null once the schedule has ended); counts_toward ("same month", or "previous month" ' +
         "for a bill that arrives after the month it belongs to) with next_counts_toward (the month next_date's " +
-        "entry will count toward); and paused (a paused rule creates nothing until it is resumed). Change rules " +
+        "entry will count toward); paused (a paused rule creates nothing until it is resumed); and auto_confirm " +
+        "(its entries are made confirmed instead of pending). Change rules " +
         "with save_recurring and delete_recurring.",
       input: z.strictObject({}),
       writes: false,
@@ -514,8 +551,9 @@ export function cacheTools(timezone: string, users: (db: Db) => Map<number, User
         "Change an existing transaction. Only the fields you pass change; leave the others out.\n\nIf you change " +
         "date without month, month follows the new date, unless the transaction counted toward a different month " +
         "than its date; then that month is kept. type stays as it is unless you pass it, and a change that would " +
-        "leave an expense in an income category is refused. Returns the updated transaction, the fields that " +
-        "changed, and category_month for its (new) category and month.",
+        "leave an expense in an income category is refused. A pending transaction stays pending unless you pass " +
+        "confirm: true (for a recurring bill whose amount differed this time, say). Returns the updated " +
+        "transaction, the fields that changed, and category_month for its (new) category and month.",
       input: z.strictObject({
         id: z.number().int().describe("The transaction's id (from list_transactions)."),
         amount: z.union([z.number(), z.string()]).optional().describe("As in add_transaction."),
@@ -525,6 +563,7 @@ export function cacheTools(timezone: string, users: (db: Db) => Map<number, User
         date: z.string().optional(),
         month: z.string().optional(),
         note: z.string().optional().describe('The new note; pass "" to clear it.'),
+        confirm: z.boolean().optional().describe("true also confirms the transaction if it is pending, so it counts."),
       }),
       writes: true,
       expose: ["mcp"],
@@ -564,12 +603,13 @@ export function cacheTools(timezone: string, users: (db: Db) => Map<number, User
           next.note = args.note.trim();
           changed.push("note");
         }
+        if (args.confirm && tx.pending) changed.push("pending");
         if (!changed.length) {
-          throw new DomainError("Nothing to change: pass at least one of amount, title, category_id, type, date, month, note.");
+          throw new DomainError("Nothing to change: pass at least one of amount, title, category_id, type, date, month, note, confirm.");
         }
         const category = findCategory(db, next.category_id);
         if (changed.includes("type") || changed.includes("category")) checkTypeFits(category, next.type);
-        const updated = ledger.updateTransaction(db, tx.id, next);
+        const updated = ledger.updateTransaction(db, tx.id, next, { confirm: args.confirm === true });
         return { transaction: transactionOut(db, updated, users(db)), changed, category_month: categoryMonth(db, category, updated.month) };
       },
     }),
@@ -577,7 +617,8 @@ export function cacheTools(timezone: string, users: (db: Db) => Map<number, User
     defineTool({
       name: "delete_transaction",
       description:
-        "Delete a transaction permanently. If a recurring rule created it, the rule does not create it again.\n\n" +
+        "Delete a transaction permanently. If a recurring rule created it, the rule does not create it again, so " +
+        "deleting a pending one skips that occurrence.\n\n" +
         "Returns the deleted transaction and category_month: where its category stands for that month afterwards.",
       input: z.strictObject({ id: z.number().int().describe("The transaction's id (from list_transactions).") }),
       writes: true,
@@ -591,6 +632,31 @@ export function cacheTools(timezone: string, users: (db: Db) => Map<number, User
         return { deleted, category_month: categoryMonth(db, ledger.getCategory(db, tx.category_id), tx.month) };
       },
     }),
+    defineTool({
+      name: "confirm_transactions",
+      description:
+        "Confirm pending transactions (made by a recurring rule and not yet confirmed), so they count toward " +
+        "budgets, funds, income and totals. Find them with list_transactions and pending: true. Ones already " +
+        "confirmed are left as they are. To change an amount while confirming, use update_transaction with " +
+        "confirm: true.\n\nReturns confirmed (the transactions that were pending and now count) and " +
+        "already_confirmed (the ids that needed nothing).",
+      input: z.strictObject({
+        ids: z.array(z.number().int()).min(1).max(500).describe("The transactions' ids (from list_transactions)."),
+      }),
+      writes: true,
+      expose: ["mcp"],
+      run(ctx, args) {
+        const { db } = ctx;
+        start(db, ctx.now);
+        const ids = [...new Set(args.ids)];
+        for (const id of ids) findTransaction(db, id);
+        const done = ledger.confirmTransactions(db, ids);
+        const people = users(db);
+        const doneIds = new Set(done.map((t) => t.id));
+        return { confirmed: done.map((t) => transactionOut(db, t, people)), already_confirmed: ids.filter((id) => !doneIds.has(id)) };
+      },
+    }),
+
     defineTool({
       name: "save_category",
       description:
@@ -688,7 +754,7 @@ export function cacheTools(timezone: string, users: (db: Db) => Map<number, User
       description:
         "Create a recurring rule, or change one by id. On a change, only the fields you pass change.\n\n" +
         "A rule creates its transaction on each date of its schedule once that date arrives (every N unit from " +
-        "start_date, until end_date if set); nothing is created ahead of time, and a change affects only the " +
+        "start_date, until end_date if set), pending until confirmed unless auto_confirm is true; nothing is created ahead of time, and a change affects only the " +
         "entries still to come. counts_toward is \"same month\" or \"previous month\" (for a bill that arrives after " +
         "the month it belongs to). paused stops it; resuming skips what fell due while paused. type defaults from " +
         "the category as in add_transaction. Returns the rule as list_recurring shows it, and created: how many " +
@@ -706,6 +772,7 @@ export function cacheTools(timezone: string, users: (db: Db) => Map<number, User
         end_date: z.string().nullable().optional().describe('"YYYY-MM-DD", the last date it may fall on; null for no end.'),
         counts_toward: z.enum(["same month", "previous month"]).optional(),
         paused: z.boolean().optional(),
+        auto_confirm: z.boolean().optional().describe("true: its entries are made confirmed and count at once (a salary, say). Default false: each waits to be confirmed."),
       }),
       writes: true,
       expose: ["mcp"],
@@ -736,6 +803,7 @@ export function cacheTools(timezone: string, users: (db: Db) => Map<number, User
           start_date: args.start_date !== undefined ? requireDay(args.start_date, "start_date") : (current?.start_date ?? today),
           end_date: args.end_date === undefined ? (current?.end_date ?? null) : args.end_date === null ? null : requireDay(args.end_date, "end_date"),
           month_offset: args.counts_toward === undefined ? (current?.month_offset ?? 0) : args.counts_toward === "previous month" ? -1 : 0,
+          auto_confirm: args.auto_confirm ?? current?.auto_confirm ?? false,
         };
         let rule = current ? ledger.updateRecurring(db, current.id, input) : ledger.createRecurring(db, ctx.user, input);
         if (args.paused !== undefined && args.paused !== rule.paused) rule = ledger.toggleRecurring(db, rule.id, today);

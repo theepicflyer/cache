@@ -1,5 +1,5 @@
 /** Changing the ledger: transactions, categories and their monthly amounts, recurring rules. */
-import { and, asc, count, eq, ne, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, ne, sql } from "drizzle-orm";
 import { type Db, DomainError, type User } from "warren/server";
 import icons from "./icons.json" with { type: "json" };
 import { addDays, isDay, isMonth, monthOf } from "./months.js";
@@ -255,15 +255,29 @@ export function addTransaction(db: Db, user: User | null, input: TransactionInpu
   });
 }
 
-export function updateTransaction(db: Db, id: number, input: TransactionInput): Transaction {
+/** Change a transaction. A pending one stays pending unless `confirm` is set. */
+export function updateTransaction(db: Db, id: number, input: TransactionInput, { confirm = false } = {}): Transaction {
   return db.transaction((tx) => {
     const current = getTransaction(tx, id);
-    tx.update(transactions).set(transactionValues(tx, input, current.date)).where(eq(transactions.id, id)).run();
+    const values = transactionValues(tx, input, current.date);
+    tx.update(transactions).set(confirm ? { ...values, pending: false } : values).where(eq(transactions.id, id)).run();
     return getTransaction(tx, id);
   });
 }
 
-/** Delete a transaction. If a recurring rule made it, the rule doesn't make it again. */
+/**
+ * Confirm pending transactions, so they count toward budgets, funds and totals. Already-confirmed
+ * ones are left as they are. Returns the ones that were pending and are now confirmed.
+ */
+export function confirmTransactions(db: Db, ids: number[]): Transaction[] {
+  return db.transaction((tx) => {
+    for (const id of ids) getTransaction(tx, id);
+    if (!ids.length) return [];
+    return tx.update(transactions).set({ pending: false }).where(and(inArray(transactions.id, ids), eq(transactions.pending, true))).returning().all();
+  });
+}
+
+/** Delete a transaction. If a recurring rule made it, the rule doesn't make it again, so deleting a pending one skips it. */
 export function deleteTransaction(db: Db, id: number): Transaction {
   const gone = getTransaction(db, id);
   db.delete(transactions).where(eq(transactions.id, id)).run();
@@ -289,6 +303,7 @@ export interface RecurringInput {
   start_date: string;
   end_date?: string | null;
   month_offset?: number;
+  auto_confirm?: boolean;
 }
 
 function recurringValues(db: Db, input: RecurringInput, selfCategory: number | null) {
@@ -312,7 +327,7 @@ function recurringValues(db: Db, input: RecurringInput, selfCategory: number | n
   if (end_date !== null && end_date < input.start_date) throw new DomainError("The last date can't be before the first.");
   const month_offset = input.month_offset ?? 0;
   if (month_offset !== 0 && month_offset !== -1) throw new DomainError("Pick same month or previous month.");
-  return { type, title, amount: input.amount, category_id: category.id, note: (input.note ?? "").trim(), every, unit, start_date: input.start_date, end_date, month_offset };
+  return { type, title, amount: input.amount, category_id: category.id, note: (input.note ?? "").trim(), every, unit, start_date: input.start_date, end_date, month_offset, auto_confirm: input.auto_confirm ?? false };
 }
 
 export function createRecurring(db: Db, user: User | null, input: RecurringInput): Recurring {

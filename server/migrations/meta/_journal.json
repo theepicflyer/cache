@@ -8,6 +8,20 @@
       "when": 1794672507293,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1797393977189,
+      "tag": "0001_pending",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797397562062,
+      "tag": "0002_auto_confirm",
+      "breakpoints": true
     }
   ]
 }
