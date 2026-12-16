@@ -1,186 +1,42 @@
 #!/usr/bin/env node
 /**
- * Screenshots of Cache with made-up data, for checking UI work and for PR descriptions.
+ * npm run screenshot -- / /history [--size 1280x860] [--dark]
  *
- *   cd web && npm run screenshot -- / /history /trends --size phone,desktop --theme both
- *
- * Builds the web app, starts the server on a free port with a fresh seeded ledger (server/src/seed.ts)
- * and dev login, signs in as "Alex" and saves one PNG per path, size and theme to screenshots/ at the
- * repo root (gitignored). Run `npm run screenshot -- --help` for the options. `--serve` leaves the
- * seeded app running instead, for driving it with your own Playwright code.
- *
- * The browser is the first of: $CHROME_PATH (Claude Code cloud sessions set it), an installed
- * Chrome or Chromium, Playwright's own Chromium (`npx playwright install chromium`), or
- * @sparticuz/chromium if it is installed.
+ * Starts Cache on a fresh made-up ledger (server/src/seed.ts), signed in as Alex, and saves a PNG of
+ * each path to screenshots/ (gitignored). Uses $CHROME_PATH, or Playwright's own Chromium.
  */
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
-import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { chromium } from "playwright-core";
 
 const WEB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ROOT = path.dirname(WEB);
 const SERVER = path.join(ROOT, "server");
-const USER = "Alex";
-const TIMEZONE = "Asia/Singapore";
-/** Warren refuses API writes without this header (its CSRF guard). */
-const API_HEADERS = { "x-warren": "1" };
-const SIZES = { phone: [390, 844], desktop: [1280, 860] };
 
-const HELP = `Usage: npm run screenshot -- [path ...] [options]
+// --- Cache's made-up data ----------------------------------------------------------------------------
 
-  path              App paths to capture, e.g. / /history "/?add=1" (default: /)
-  --size LIST       phone, desktop or WIDTHxHEIGHT, comma-separated (default: phone)
-  --theme T         light, dark or both (default: light)
-  --click SEL       Click this selector after each page loads (repeatable, in order)
-  --wait MS         Extra wait after loading and clicking (default: 300)
-  --full            Capture the whole page, not just the viewport
-  --prefix P        Put P- in front of each file name, e.g. before or after
-  --out DIR         Where to save (default: <repo>/screenshots)
-  --no-build        Use the existing web/build instead of building first
-  --serve           Start the seeded app, print its address and wait (Ctrl-C to stop)`;
-
-const { values: opts, positionals } = parseArgs({
-  allowPositionals: true,
-  options: {
-    size: { type: "string", default: "phone" },
-    theme: { type: "string", default: "light" },
-    click: { type: "string", multiple: true, default: [] },
-    wait: { type: "string", default: "300" },
-    full: { type: "boolean", default: false },
-    prefix: { type: "string", default: "" },
-    out: { type: "string", default: path.join(ROOT, "screenshots") },
-    build: { type: "boolean", default: true },
-    "no-build": { type: "boolean", default: false },
-    serve: { type: "boolean", default: false },
-    help: { type: "boolean", short: "h", default: false },
-  },
-});
-if (opts.help) {
-  console.log(HELP);
-  process.exit(0);
-}
-
-// --- the app's made-up data: the one part that differs between Cache and Bao ----------------------
-
-/** Fill the fresh data directory before the server starts. */
 function seedBeforeStart(env) {
-  execFileSync(tsx(), ["src/seed.ts"], { cwd: SERVER, env, stdio: "inherit" });
+  execFileSync(tsx, ["src/seed.ts"], { cwd: SERVER, env, stdio: "ignore" });
 }
-
-/** Add anything that needs a signed-in person, through the app's own API. */
 async function seedAfterSignIn(_api) {}
 
 // --- the rest is the same in Cache and Bao ----------------------------------------------------------
 
-function tsx() {
-  const bin = path.join(SERVER, "node_modules", ".bin", "tsx");
-  if (!fs.existsSync(bin)) fail("The server's packages aren't installed: run `npm ci` in server/ first.");
-  return bin;
-}
+const { values: opts, positionals } = parseArgs({
+  allowPositionals: true,
+  options: { size: { type: "string", default: "390x844" }, dark: { type: "boolean", default: false } },
+});
+const [width, height] = opts.size.split("x").map(Number);
+const tsx = path.join(SERVER, "node_modules", ".bin", "tsx");
 
-function fail(message) {
-  console.error(`screenshot: ${message}`);
-  process.exit(1);
-}
+execFileSync("npm", ["run", "build"], { cwd: WEB, stdio: ["ignore", "ignore", "inherit"] });
 
-async function freePort() {
-  return new Promise((resolve, reject) => {
-    const srv = net.createServer();
-    srv.on("error", reject);
-    srv.listen(0, "127.0.0.1", () => {
-      const { port } = srv.address();
-      srv.close(() => resolve(port));
-    });
-  });
-}
-
-async function launchBrowser() {
-  let playwright;
-  try {
-    playwright = await import("playwright-core");
-  } catch {
-    fail("playwright-core isn't installed: run `npm install` in web/ first.");
-  }
-  const { chromium } = playwright;
-  const candidates = [
-    process.env.CHROME_PATH,
-    "/usr/bin/google-chrome",
-    "/usr/bin/google-chrome-stable",
-    "/usr/bin/chromium",
-    "/usr/bin/chromium-browser",
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-  ];
-  try {
-    candidates.push(chromium.executablePath()); // Playwright's own, after `npx playwright install chromium`
-  } catch {}
-  const found = candidates.find((p) => p && fs.existsSync(p) && !isSnapStub(p));
-  if (found) return chromium.launch({ executablePath: found });
-  try {
-    const sparticuz = (await import("@sparticuz/chromium")).default;
-    return chromium.launch({ executablePath: await sparticuz.executablePath(), args: sparticuz.args });
-  } catch {}
-  fail(
-    "No Chrome or Chromium found. Set CHROME_PATH, install Chrome, run `npx playwright install chromium`, " +
-      "or `npm install --no-save @sparticuz/chromium` in web/.",
-  );
-}
-
-/** Ubuntu's chromium packages are a script that installs the snap, which doesn't run in containers. */
-function isSnapStub(file) {
-  try {
-    return fs.statSync(file).size < 10_000 && fs.readFileSync(file, "utf8").includes("snap");
-  } catch {
-    return false;
-  }
-}
-
-async function waitForServer(base, child) {
-  for (let i = 0; i < 120; i++) {
-    if (child.exitCode !== null) fail("The server stopped while starting; its output is above.");
-    try {
-      if ((await fetch(`${base}/api/auth/config`)).ok) return;
-    } catch {}
-    await new Promise((r) => setTimeout(r, 500));
-  }
-  fail("The server didn't start within a minute.");
-}
-
-function sizesFrom(list) {
-  return list.split(",").map((s) => {
-    const name = s.trim();
-    if (SIZES[name]) return { name, width: SIZES[name][0], height: SIZES[name][1] };
-    const m = /^(\d+)x(\d+)$/.exec(name);
-    if (!m) fail(`Unknown size "${name}": use phone, desktop or WIDTHxHEIGHT.`);
-    return { name, width: Number(m[1]), height: Number(m[2]) };
-  });
-}
-
-function fileName(page, size, theme) {
-  const slug =
-    page
-      .replace(/^\/+|\/+$/g, "")
-      .replace(/[^a-zA-Z0-9]+/g, "-")
-      .replace(/^-|-$/g, "") || "home";
-  return [opts.prefix, slug, size, theme].filter(Boolean).join("-") + ".png";
-}
-
-const pages = positionals.length ? positionals : ["/"];
-const sizes = sizesFrom(opts.size);
-const themes = opts.theme === "both" ? ["light", "dark"] : [opts.theme];
-if (!themes.every((t) => t === "light" || t === "dark")) fail("--theme is light, dark or both.");
-
-if (opts.build && !opts["no-build"]) {
-  console.log("screenshot: building the web app");
-  execFileSync("npm", ["run", "build"], { cwd: WEB, stdio: ["ignore", "ignore", "inherit"] });
-}
-if (!fs.existsSync(path.join(WEB, "build", "index.html"))) fail("web/build is missing: run without --no-build.");
-
-const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "screenshot-data-"));
-const port = await freePort();
+const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "screenshot-"));
+const port = 8000 + Math.floor(Math.random() * 1000);
 const base = `http://127.0.0.1:${port}`;
 const env = {
   ...process.env,
@@ -190,70 +46,45 @@ const env = {
   PORT: String(port),
   PUBLIC_URL: base,
   DEV_LOGIN: "true",
-  TIMEZONE,
+  TIMEZONE: "Asia/Singapore",
   OIDC_ISSUER: "",
-  OIDC_CLIENT_ID: "",
-  OIDC_CLIENT_SECRET: "",
   ANTHROPIC_API_KEY: "",
 };
 seedBeforeStart(env);
-const server = spawn(tsx(), ["src/main.ts"], { cwd: SERVER, env, stdio: ["ignore", "ignore", "inherit"] });
-const stop = () => {
+const server = spawn(tsx, ["src/main.ts"], { cwd: SERVER, env, stdio: ["ignore", "ignore", "inherit"] });
+process.on("exit", () => {
   server.kill();
   fs.rmSync(dataDir, { recursive: true, force: true });
-};
-process.on("exit", stop);
-process.on("SIGINT", () => process.exit(130));
-process.on("SIGTERM", () => process.exit(143));
-await waitForServer(base, server);
-
-const { request } = await import("playwright-core");
-const api = await request.newContext({ baseURL: base, extraHTTPHeaders: API_HEADERS });
-const signIn = await api.post("/api/auth/dev-login", { data: { name: USER } });
-if (!signIn.ok()) fail(`Dev sign-in failed: ${signIn.status()}`);
-await seedAfterSignIn(api);
-await api.dispose();
-
-if (opts.serve) {
-  console.log(`screenshot: the app is at ${base} with made-up data.`);
-  console.log(`screenshot: sign in by picking ${USER} on its sign-in page, or POST ${base}/api/auth/dev-login with {"name": "${USER}"} and the header x-warren: 1.`);
-  console.log("screenshot: Ctrl-C to stop.");
-  await new Promise(() => {});
+});
+for (let i = 0; ; i++) {
+  if (i > 120) throw new Error("the server didn't start");
+  if (await fetch(`${base}/api/auth/config`).then((r) => r.ok, () => false)) break;
+  await new Promise((r) => setTimeout(r, 500));
 }
 
-fs.mkdirSync(opts.out, { recursive: true });
-const browser = await launchBrowser();
-const saved = [];
-try {
-  for (const size of sizes) {
-    for (const theme of themes) {
-      const context = await browser.newContext({
-        baseURL: base,
-        viewport: { width: size.width, height: size.height },
-        deviceScaleFactor: 2,
-        colorScheme: theme,
-        reducedMotion: "reduce",
-      });
-      const res = await context.request.post("/api/auth/dev-login", { data: { name: USER }, headers: API_HEADERS });
-      if (!res.ok()) fail(`Dev sign-in failed: ${res.status()}`);
-      const page = await context.newPage();
-      for (const target of pages) {
-        await page.goto(target, { waitUntil: "networkidle" });
-        for (const selector of opts.click) {
-          await page.click(selector);
-          await page.waitForLoadState("networkidle");
-        }
-        await page.evaluate(() => document.fonts.ready);
-        await page.waitForTimeout(Number(opts.wait));
-        const file = path.join(opts.out, fileName(target, size.name, theme));
-        await page.screenshot({ path: file, fullPage: opts.full });
-        saved.push(file);
-      }
-      await context.close();
-    }
-  }
-} finally {
-  await browser.close();
+// Warren's CSRF guard wants x-warren on API writes.
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined });
+const context = await browser.newContext({
+  baseURL: base,
+  viewport: { width, height },
+  deviceScaleFactor: 2,
+  colorScheme: opts.dark ? "dark" : "light",
+  reducedMotion: "reduce",
+  extraHTTPHeaders: { "x-warren": "1" },
+});
+await context.request.post("/api/auth/dev-login", { data: { name: "Alex" } });
+await seedAfterSignIn(context.request);
+
+const out = path.join(ROOT, "screenshots");
+fs.mkdirSync(out, { recursive: true });
+const page = await context.newPage();
+for (const target of positionals.length ? positionals : ["/"]) {
+  await page.goto(target, { waitUntil: "networkidle" });
+  await page.evaluate(() => document.fonts.ready);
+  const name = target.replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "") || "home";
+  const file = path.join(out, `${name}${opts.dark ? "-dark" : ""}.png`);
+  await page.screenshot({ path: file });
+  console.log(file);
 }
-for (const file of saved) console.log(file);
+await browser.close();
 process.exit(0);
