@@ -27,7 +27,7 @@ for (const file of files) {
   }
 }
 
-const git = (args, cwd = process.cwd()) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+const git = (args, cwd = process.cwd()) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 const top = git(["rev-parse", "--show-toplevel"]);
 // owner/repo from the origin URL, whether it is github.com or a proxy in front of it
 const remote = git(["remote", "get-url", "origin"], top).replace(/\.git$/, "");
